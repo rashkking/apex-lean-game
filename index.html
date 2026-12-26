@@ -6,8 +6,20 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Apex Lean — prototipe ala MotoGP 25</title>
+<script>
+  // iOS Safari ignores user-scalable=no: kill double-tap zoom + pinch gestures
+  // so mashing the steer buttons never zooms the page mid-race.
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', e => {
+    const now = Date.now();
+    if (now - lastTouchEnd <= 350 && e.target.id !== 'startBtn') e.preventDefault();
+    lastTouchEnd = now;
+  }, { passive: false });
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'])
+    document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+</script>
 <style>
-  *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none;-webkit-touch-callout:none}
   html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;touch-action:none}
   /* #stage = the whole game. Portrait phones get it rotated 90deg so the
      game is ALWAYS landscape (user's phone cannot rotate). */
@@ -142,7 +154,7 @@
 <div id="bigMsg"></div>
 <div id="menu" style="display:none">
   <h1>APEX <span>LEAN</span></h1>
-  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.2</span></div>
+  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.2.1</span></div>
   <div class="madeBy">made by king yarrr😈</div>
   <button id="startBtn">TAP TO RACE</button>
   <div class="help">‹ › miring/belok &nbsp;•&nbsp; REM rem &nbsp;•&nbsp; GAS gas &nbsp;•&nbsp; G−/G+ gear</div>
@@ -1083,8 +1095,8 @@ function bigMsg(t, color = '#fff') {
 function showMenu(finished = false) {
   $('menu').style.display = 'flex';
   document.querySelector('#menu .sub').innerHTML = finished
-    ? `FINISH P${position()} • BEST ${fmt(S.best)} • <span style="color:#ffd60a">v3.2</span>`
-    : 'RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.2</span>';
+    ? `FINISH P${position()} • BEST ${fmt(S.best)} • <span style="color:#ffd60a">v3.2.1</span>`
+    : 'RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.2.1</span>';
   $('startBtn').textContent = finished ? 'RACE LAGI' : 'TAP TO RACE';
 }
 $('startBtn').addEventListener('click', () => {
