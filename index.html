@@ -177,7 +177,7 @@
 <div id="bigMsg"></div>
 <div id="menu" style="display:none">
   <h1>APEX <span>LEAN</span></h1>
-  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v4.0</span></div>
+  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v4.1</span></div>
   <div class="madeBy">made by king yarrr😈</div>
   <button id="startBtn">TAP TO RACE</button>
   <div id="setup"></div>
@@ -742,11 +742,16 @@ function makeBike(riderTint, helmetTint) {
     });
     if (o.material.length === 1) o.material = o.material[0];
   });
-  // rear-view proportions: shrink the butt/hips blob, broaden shoulders,
-  // enlarge the back number plate so back+helmet+arms dominate, not pantat
+  // v4.1 rider-contact fix. Root cause (measured from GLB vertices):
+  // rider was scaled 1.36 about the ground origin vs bike 1.22, so every
+  // contact point floated: gloves 35cm above the grips, boots 12cm out /
+  // 20cm ahead of the pegs, pelvis perched over the seat. The old hips/
+  // butt shrink hacks (0.74-0.82 about origin) also narrowed the pelvis
+  // so thighs no longer wrapped the seat. Now: mild proportion trim only,
+  // rider scale solved against seat/grip/peg geometry (see placeBikeAt).
   const hips = rider.getObjectByName('hips'), butt = rider.getObjectByName('butt_panel');
-  if (hips) { hips.scale.set(0.80, 0.74, 0.82); hips.position.y -= 0.05; hips.position.z += 0.05; }
-  if (butt) { butt.scale.set(0.82, 0.76, 0.84); butt.position.y -= 0.04; butt.position.z += 0.04; }
+  if (hips) hips.scale.set(0.92, 0.90, 0.94);
+  if (butt) butt.scale.set(0.92, 0.90, 0.94);
   const plate = rider.getObjectByName('back_plate');
   if (plate) { plate.scale.set(0.33, 1, 0.31); plate.position.z -= 0.015; }
   const upper0 = rider.getObjectByName('rider_upper');
@@ -764,11 +769,16 @@ function makeBike(riderTint, helmetTint) {
     if (o.material.length === 1) o.material = o.material[0];
   });
   bike.scale.setScalar(BIKE_SCALE);
-  // rider BIG and readable from behind (back, helmet, arms, legs), seated
-  // on top of the bike — not sunk into it. Bike is scaled 1.22, rider was
-  // 1.05 and disappeared; 1.30 + raised/back a touch matches the reference.
-  rider.scale.setScalar(1.36);
-  rider.position.set(0, 0.10, 0.03);   // seated INTO the bike, forward: less butt in camera
+  // Rider still BIG/readable from behind (back 27, helmet, arms, legs) but
+  // scale/position solved for contact: pelvis bottom on the seat surface
+  // (y~1.01 at z~-0.38), gloves on grips (+-0.445, 0.909, 0.641), boots
+  // on pegs (+-0.296, 0.500, -0.378) in bike-local metres. Verified by
+  // multi-angle headless captures + bbox measurement, not eyeballing.
+  rider.scale.setScalar(1.26);
+  rider.position.set(0, 0.02, 0.06);
+  for (const n of ['rider_upper', 'rider_legL', 'rider_legR']) {
+    const o = rider.getObjectByName(n); if (o) o.rotation.order = 'YXZ';
+  }
   leanG.add(bike, rider); root.add(leanG);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 3.1),
     new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
@@ -1223,18 +1233,30 @@ function placeBikeAt(b, pos, heading, lean, dt, speedKmh, pitch = 0, slideYaw = 
   const exit = drive * Math.max(0, 1 - leanAbs * 1.15);
   b.exitS = (b.exitS || 0) + (exit - (b.exitS || 0)) * Math.min(1, dt * 3.5);
   const hang = lean * (1 - 0.5 * b.exitS);          // hang-off amount
+  // Contact-targeted pose (rig has no skeleton: merged meshes on node
+  // pivots rider_upper/rider_legL/R, so true two-bone IK is impossible
+  // without a re-rig; instead each pivot rotation is solved so hands stay
+  // on the grips and boots on the pegs — measured, see laporan v4.1).
+  // Braking (pitch>0 dive): rider braces forward/upright, arms straighter.
+  // Acceleration (drive): deeper tuck over the tank. Both are small enough
+  // that gloves never leave the grips.
+  const brakeBrace = Math.max(0, Math.min(pitch * 6, 1));
   if (b.upper) {
-    b.upper.rotation.z = -hang * 0.46;  // counter-roll: head stays nearer level
-    b.upper.position.x = -hang * 0.21;  // hang off to the inside (local +X = screen-left)
-    b.upper.position.y = 1 + b.exitS * 0.045;       // pivot y=1 in GLB; rise on exit
-    b.upper.position.z = -0.28 + tuck * 0.07 + b.exitS * 0.03;  // pivot z=-0.28 in GLB
+    b.upper.rotation.z = -hang * 0.22;  // body follows bike lean, slight head counter-roll
+    b.upper.position.x = -hang * 0.26;  // hang off to the inside (local +X = screen-left)
+    b.upper.position.y = 1 + b.exitS * 0.03;        // pivot y=1 in GLB; rise on exit
+    b.upper.position.z = -0.28 + tuck * 0.07 + b.exitS * 0.03 + brakeBrace * 0.035;
     b.upper.rotation.y = -lean * 0.34;              // head turned toward the apex
-    b.upper.rotation.x = pitch * 1.6 + 0.02 + tuck * 0.06 - b.exitS * 0.04;  // aero tuck: flat back, helmet still visible
+    b.upper.rotation.x = 0.18 + tuck * 0.10 - brakeBrace * 0.07 + drive * 0.03 - b.exitS * 0.04;
   }
   const knee = 0.10 + 0.34 * Math.min(leanAbs * 1.25, 1) * (1 - 0.55 * b.exitS);
-  if (b.legL) { b.legL.rotation.z = lean > 0 ? -lean * 0.08 : -lean * knee;
-                b.legL.rotation.y = lean < 0 ? -lean * 0.34 : 0; }  // inside knee down/out
-  if (b.legR) { b.legR.rotation.z = lean > 0 ? -lean * knee : -lean * 0.08;
+  // base leg pose: rotation.x 0.28 puts boot soles on the pegs, base
+  // rotation.z pulls knees in against the tank; lean adds knee-out inside
+  if (b.legL) { b.legL.rotation.x = 0.28;
+                b.legL.rotation.z = 0.18 + (lean > 0 ? -lean * 0.08 : -lean * knee);
+                b.legL.rotation.y = lean < 0 ? -lean * 0.34 : 0; }
+  if (b.legR) { b.legR.rotation.x = 0.28;
+                b.legR.rotation.z = -0.18 + (lean > 0 ? -lean * knee : -lean * 0.08);
                 b.legR.rotation.y = lean > 0 ? -lean * 0.34 : 0; }
   if (b.blob) b.blob.material.opacity = 1 - Math.min(Math.abs(lean), 1) * 0.35;
   b.wheelAngle = (b.wheelAngle || 0) - (speedKmh / 3.6) * dt / 0.34;
@@ -1503,8 +1525,8 @@ function showMenu(finished = false) {
   document.body.classList.add('inMenu');
   $('menu').style.display = 'flex';
   document.querySelector('#menu .sub').innerHTML = finished
-    ? `FINISH P${position()} • BEST ${fmt(S.best)} • <span style="color:#ffd60a">v4.0</span>`
-    : 'RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v4.0</span>';
+    ? `FINISH P${position()} • BEST ${fmt(S.best)} • <span style="color:#ffd60a">v4.1</span>`
+    : 'RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v4.1</span>';
   $('startBtn').textContent = finished ? 'RACE LAGI' : 'TAP TO RACE';
 }
 function startRace() {
