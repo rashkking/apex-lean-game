@@ -69,7 +69,13 @@
   #menu .help{font-weight:700;opacity:.94;font-size:13px}
   #menu .credit{font-size:11px;opacity:.82;max-width:760px}
   #bigMsg{position:absolute;inset:0;z-index:9;display:none;align-items:center;justify-content:center;font-size:min(118px,15cqw);font-weight:900;font-style:italic;color:#fff;text-shadow:0 6px 24px rgba(0,0,0,.7);pointer-events:none}
-  #loading{position:absolute;inset:0;z-index:20;background:#0b1220;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+  #loading{position:absolute;inset:0;z-index:20;background:radial-gradient(120% 120% at 50% 35%,#16263f,#0b1220 70%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
+  #loading .lTitle{font-size:min(58px,9cqw);font-weight:900;font-style:italic;letter-spacing:1px;text-shadow:0 4px 22px rgba(0,0,0,.65)}
+  #loading .lTitle span{color:#ff2a1e}
+  .madeBy{font-weight:900;font-style:italic;letter-spacing:1.5px;color:#ffd60a;text-shadow:0 2px 14px rgba(255,214,10,.35)}
+  #loading .madeBy{font-size:17px}
+  #loading .lSub{font-weight:700;font-size:14px;opacity:.85}
+  #menu .madeBy{font-size:13px;margin-top:-6px}
   #board{top:104px;left:12px;padding:7px 10px;font-size:11px;font-weight:700;min-width:148px}
   #board .row2{display:flex;gap:7px;align-items:center;padding:1.5px 0;font-variant-numeric:tabular-nums}
   #board .p{width:24px;font-weight:900;font-style:italic}
@@ -95,7 +101,7 @@
 <body>
 <div id="stage">
 <div id="game"></div><div id="vignette"></div>
-<div id="loading">Loading trek + motor HD…</div>
+<div id="loading"><div class="lTitle">APEX <span>LEAN</span></div><div class="madeBy">made by king yarrr😈</div><div class="lSub">Loading trek + motor HD…</div></div>
 
 <div class="hud glass" id="panelTL">
   <div><div id="posBig">P6</div><div class="mode">RACE • 3 LAP</div></div>
@@ -136,7 +142,8 @@
 <div id="bigMsg"></div>
 <div id="menu" style="display:none">
   <h1>APEX <span>LEAN</span></h1>
-  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.1</span></div>
+  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.2</span></div>
+  <div class="madeBy">made by king yarrr😈</div>
   <button id="startBtn">TAP TO RACE</button>
   <div class="help">‹ › miring/belok &nbsp;•&nbsp; REM rem &nbsp;•&nbsp; GAS gas &nbsp;•&nbsp; G−/G+ gear</div>
   <div class="credit">Bike: "DUCATI_MotoGP" by salvav2 (CC Attribution) • Track: "MotoGp Jerez Track" by antoniopepe (CC Attribution) • Rider + props: original, dibuat di Blender. Bukan aset/logo MotoGP asli.</div>
@@ -624,21 +631,26 @@ function makeBike(riderTint, helmetTint) {
   const leanG = new THREE.Group();         // roll / pitch
   const bike = prep(bikeG.scene.clone(true));
   const rider = prep(riderG.scene.clone(true));
-  if (riderTint) rider.traverse(o => {
+  if (riderTint || helmetTint) rider.traverse(o => {
     if (!o.isMesh) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     o.material = mats.map(m => {
       const c = m.clone();
       const isSuit = c.name === 'suit_red' || (!c.name && c.color && c.color.r > 0.3 && c.color.g < 0.15);
       const isHelmet = c.name === 'helmet';
-      if (isSuit) { c.map = null; c.color = new THREE.Color(riderTint); }
+      if (isSuit && riderTint) { c.map = null; c.color = new THREE.Color(riderTint); }
       if (isHelmet && helmetTint) { c.map = null; c.color = new THREE.Color(helmetTint); }
-      if (c.name === 'backplate') { c.map = null; c.color = new THREE.Color(0xf2f2f2); }
+      if (c.name === 'backplate' && riderTint) { c.map = null; c.color = new THREE.Color(0xf2f2f2); }
       return c;
     });
     if (o.material.length === 1) o.material = o.material[0];
   });
-  bike.scale.setScalar(BIKE_SCALE); rider.scale.setScalar(1.05);
+  bike.scale.setScalar(BIKE_SCALE);
+  // rider BIG and readable from behind (back, helmet, arms, legs), seated
+  // on top of the bike — not sunk into it. Bike is scaled 1.22, rider was
+  // 1.05 and disappeared; 1.30 + raised/back a touch matches the reference.
+  rider.scale.setScalar(1.38);
+  rider.position.set(0, 0.14, -0.05);
   leanG.add(bike, rider); root.add(leanG);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 3.1),
     new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
@@ -654,7 +666,7 @@ function makeBike(riderTint, helmetTint) {
            frontWheel: fw,
            rearWheel: bike.getObjectByName('rear_wheel') };
 }
-const player = makeBike(null);
+const player = makeBike(null, 0xf2f2f2);   // white helmet: readable from behind
 const RIVAL_CODES = ['BLU','YEL','GRN','PUR','TEA'];
 const RIVAL_TINTS = [[0x1450c8,0xffffff],[0xf0b400,0x101418],[0x0a8a4a,0xffd60a],[0x7a1fa2,0xffffff],[0x0e7c86,0xe10600]];
 const rivals = RIVAL_TINTS.map((t, i) => ({
@@ -666,18 +678,53 @@ const rivals = RIVAL_TINTS.map((t, i) => ({
 const S = {
   state: 'menu', countdown: 3, cdTimer: 0,
   speed: 0, gear: 1, rpm: .18, lean: 0, steer: 0, lat: 0, dist: 0,
+  // heading-based physics: the bike has its OWN heading and position.
+  // Centerline is only for off-track / lap progress / minimap / rivals.
+  x: 0, y: 0, z: 0, heading: sample(0).heading, trackIdx: 0, along: 0,
   lap: 1, lapTime: 0, best: null, throttle: false, brake: false,
   throttleIn: 0, brakeIn: 0, leanVel: 0, latVel: 0, slide: 0, slideTimer: 0,
   sliding: false, offTrack: false, crashed: false, crashTimer: 0,
   camHeading: sample(0).heading, camLean: 0, wheel: 0, pitch: 0, finished: false
 };
 const TOTAL_LAPS = 3;
+function placePlayerAtDist(dist) {
+  const { pos, heading } = worldPos(dist, 0);
+  S.x = pos.x; S.y = pos.y; S.z = pos.z; S.heading = heading;
+  S.camHeading = heading; S.lat = 0;
+  S.trackIdx = Math.floor((((dist % LAP_LEN) + LAP_LEN) % LAP_LEN) / STEP) % PTS.length;
+  S.along = ((dist % LAP_LEN) + LAP_LEN) % LAP_LEN;
+}
 function reset() {
   Object.assign(S, { speed: 0, gear: 1, rpm: .18, lean: 0, lat: 0, dist: 0, lap: 1, lapTime: 0,
     throttleIn: 0, brakeIn: 0, leanVel: 0, latVel: 0, slide: 0, slideTimer: 0,
     sliding: false, offTrack: false, crashed: false, finished: false });
   rivals.forEach((r, i) => { r.dist = 14 + i * 9; r.speed = 0; });
-  S.camHeading = sample(0).heading;
+  placePlayerAtDist(0);
+}
+// Nearest centerline segment near a hint index (local window search so
+// hairpins / nearby branches can't steal the projection). Returns the
+// along-track distance (wrapped), signed lateral offset (+ = right),
+// ground height and the segment index to use as the next hint.
+function nearestTrack(x, z, hint) {
+  let best = null;
+  for (let k = -36; k <= 36; k++) {
+    const i = ((hint + k) % PTS.length + PTS.length) % PTS.length;
+    const a = PTS[i], b = PTS[(i + 1) % PTS.length];
+    const abx = b.x - a.x, abz = b.z - a.z;
+    const len2 = abx * abx + abz * abz || 1;
+    let t = ((x - a.x) * abx + (z - a.z) * abz) / len2;
+    t = Math.min(Math.max(t, 0), 1);
+    const cx = a.x + abx * t, cz = a.z + abz * t;
+    const dx = x - cx, dz = z - cz;
+    const d2 = dx * dx + dz * dz;
+    if (!best || d2 < best.d2) {
+      const hs = Math.atan2(abx, abz);
+      best = { d2, idx: i, along: (i + t) * STEP,
+               lat: dx * -Math.cos(hs) + dz * Math.sin(hs),
+               y: a.y + (b.y - a.y) * t };
+    }
+  }
+  return best;
 }
 
 // engine sound (synth, follows RPM)
@@ -723,7 +770,8 @@ function physics(dt) {
   const span = Math.max(gearTop[S.gear] - gearFloor[S.gear], 1);
   S.rpm = Math.min(Math.max(0.18 + 0.82 * (S.speed - gearFloor[S.gear]) / span + S.slide * 0.22, 0.12), 1);
 
-  const maxLean = 0.42 + 0.58 * Math.min(S.speed / 190, 1);
+  // deep progressive lean even at 80-90 km/h (reference feel), capped ~57deg
+  const maxLean = 0.30 + 0.70 * Math.min(S.speed / 130, 1);
   // light, eager steering: stiff lean spring (countersteer bites at once),
   // damping scaled with stiffness (zeta ~0.85) so it settles without wobble;
   // slightly softer at very high speed for stability
@@ -731,29 +779,44 @@ function physics(dt) {
   S.leanVel += ((S.steer * maxLean - S.lean) * stiffness - S.leanVel * 1.7 * Math.sqrt(stiffness)) * dt;
   S.lean = Math.min(Math.max(S.lean + S.leanVel * dt, -1.05), 1.05);
 
-  const slideDemand = S.throttleIn * Math.max(0, leanAbs - 0.55) * (S.speed > 60 ? 1.6 : 0.4);
+  const slideDemand = S.throttleIn * Math.max(0, leanAbs - 0.68) * (S.speed > 60 ? 1.6 : 0.4);
   S.slide += (Math.min(slideDemand, 1) - S.slide) * Math.min(1, dt * 3.2);
   S.sliding = S.slide > 0.45;
   S.slideTimer = S.slide > 0.82 ? S.slideTimer + dt : Math.max(0, S.slideTimer - dt * 2);
 
+  // ---- heading-based turning (v3.2) ----
+  // The bike truly yaws: lean right (+) turns the heading right.
+  // forward=(sin h, cos h); d(forward)/dh = -right, so heading DECREASING
+  // is a right turn (Codex-reviewed sign). Yaw from lean like a real bike
+  // (tan(lean)*g/v) with an arcade grip boost that tapers at top speed,
+  // plus a gentle direct-steer assist at low speed so slow corners obey.
   const v = S.speed / 3.6;
-  // lateral offset in metres, + = screen right. Lean right (+) accelerates
-  // right. curvature>0 means the track bends LEFT (heading grows toward
-  // screen-left), so inertia pushes the bike OUT to the right (+lat) and
-  // leaning LEFT (tan<0) balances it: equilibrium tan(lean) = -curv*v^2/g.
-  // (v3 had this sign flipped: holding a line demanded counter-lean.)
-  const latAccel = 7.5 * (Math.tan(S.lean) + curvature(S.dist + 30) * v * v / 9.81);
-  S.latVel += (latAccel - S.latVel * 1.5) * dt;
-  S.lat = Math.min(Math.max(S.lat + S.latVel * dt, -9.6), 9.6);
+  const boost = 1.75 - 0.35 * Math.min(S.speed / 280, 1);
+  let yawRate = -Math.tan(S.lean) * 9.81 / Math.max(v, 9) * boost;
+  yawRate = Math.min(Math.max(yawRate, -1.1), 1.1);
+  yawRate += -S.steer * 0.45 * Math.exp(-v / 12) * Math.min(v / 3, 1);
+  S.heading += yawRate * dt;
+  S.x += Math.sin(S.heading) * v * dt;
+  S.z += Math.cos(S.heading) * v * dt;
+  // centerline only measures us now: off-track, height, lap progress
+  const near = nearestTrack(S.x, S.z, S.trackIdx);
+  S.trackIdx = near.idx;
+  S.lat = near.lat;
+  S.y += (near.y - S.y) * Math.min(1, dt * 10);
   S.offTrack = Math.abs(S.lat) > 6.2;   // asphalt half-width ~6.35 m
+  let dAlong = near.along - S.along;
+  if (dAlong > LAP_LEN / 2) dAlong -= LAP_LEN;
+  if (dAlong < -LAP_LEN / 2) dAlong += LAP_LEN;
+  if (Math.abs(dAlong) < 5) S.dist += dAlong;   // reject branch jumps
+  S.along = near.along;
+  S.lapTime += dt;
 
   const lowside = leanAbs > 1.02 && S.speed > 120 && cornerLoad > 1.05;
-  if (lowside || S.slideTimer > 0.85 || (S.offTrack && S.speed > 185)) {
+  if (lowside || S.slideTimer > 1.6) {   // forgiving: slide warns long before it bites
     S.crashed = true; S.crashTimer = 2.2; S.sliding = false;
     navigator.vibrate?.(200);
     return;
   }
-  S.dist += v * dt; S.lapTime += dt;
   if (S.dist >= LAP_LEN * S.lap) {
     if (S.best === null || S.lapTime < S.best) S.best = S.lapTime;
     S.lap++; S.lapTime = 0;
@@ -776,6 +839,9 @@ function rivalStep(r, dt) {
 
 function placeBike(b, dist, lat, lean, dt, speedKmh, pitch = 0, slideYaw = 0, steerVis = 0, drive = 0) {
   const { pos, heading } = worldPos(dist, lat);
+  return placeBikeAt(b, pos, heading, lean, dt, speedKmh, pitch, slideYaw, steerVis, drive);
+}
+function placeBikeAt(b, pos, heading, lean, dt, speedKmh, pitch = 0, slideYaw = 0, steerVis = 0, drive = 0) {
   b.root.position.copy(pos);
   b.root.rotation.y = heading + slideYaw;
   b.leanG.rotation.z = lean * 0.98;   // lean>0 (right) rolls top toward screen-right
@@ -822,7 +888,7 @@ function stepGame(dt) {
     if (S.crashed) {
       S.crashTimer -= dt; S.speed = Math.max(S.speed - 90 * dt, 0);
       bigMsg('CRASH!', '#ff453a');
-      if (S.crashTimer <= 0) { S.crashed = false; S.lat = 0; S.speed = 0; S.gear = 1; bigMsg(''); }
+      if (S.crashTimer <= 0) { S.crashed = false; placePlayerAtDist(S.dist); S.lean = 0; S.leanVel = 0; S.speed = 0; S.gear = 1; bigMsg(''); }
     } else physics(dt);
     rivals.forEach(r => rivalStep(r, dt));
   }
@@ -838,31 +904,32 @@ function update(dt) {
     audio.windGain.gain.value = S.state === 'menu' ? 0 : Math.pow(S.speed / 300, 2) * 0.05;
   }
   const leanShow = S.crashed ? 1.35 : S.lean;
-  const { pos, heading } = placeBike(player, S.dist, S.lat, leanShow, dt, S.speed, S.pitch, -S.slide * Math.sign(S.lean || 1) * 0.22, S.steer, S.throttleIn);
+  const pos = new THREE.Vector3(S.x, S.y, S.z), heading = S.heading;
+  placeBikeAt(player, pos, heading, leanShow, dt, S.speed, S.pitch, -S.slide * Math.sign(S.lean || 1) * 0.22, S.steer, S.throttleIn);
   rivals.forEach(r => {
     const rl = Math.min(Math.max(Math.atan((r.speed / 3.6) ** 2 * curvature(r.dist + 10) / 9.81), -0.95), 0.95);
     placeBike(r, r.dist, r.lat, -rl, dt, r.speed, 0, 0, 0, 0.7);
   });
-  // chase camera behind the BIKE, following bike heading (never map/centerline)
+  // chase camera behind the BIKE's own heading (never map/centerline).
+  // Reference framing: slightly high, horizon STABLE — the world does not
+  // roll, the bike does. Camera roll is a whisper, speed comes from the
+  // track rushing past, not from a shaking camera.
   let dh = heading - S.camHeading;
   while (dh > Math.PI) dh -= 2 * Math.PI;
   while (dh < -Math.PI) dh += 2 * Math.PI;
-  S.camHeading += dh * (1 - Math.exp(-dt * 9));
-  // smoothed lean drives all camera cornering moves: no snatch on entry/exit
+  S.camHeading += dh * (1 - Math.exp(-dt * 7));
   S.camLean += (S.lean - S.camLean) * (1 - Math.exp(-dt * 5));
   const cl = S.camLean, clAbs = Math.min(Math.abs(cl), 1);
   const fx = Math.sin(S.camHeading), fz = Math.cos(S.camHeading);
   const rx = -fz, rz = fx;   // screen-right vector
-  // pull back + rise a little in deep lean so the whole bike stays in frame
-  const camDist = 4.15 - Math.min(S.speed / 300, 1) * 0.15 + clAbs * 0.45;
-  const outOff = -cl * 0.42;   // gentle drift to outside: apex visible, bike stays centred
-  const shake = Math.max(0, S.speed - 235) / 65 * 0.008;
-  const shY = Math.sin(performance.now() / 47) * shake, shX = Math.cos(performance.now() / 39) * shake;
-  camera.position.set(pos.x - fx * camDist + rx * (outOff + shX),
-                      pos.y + 1.48 + clAbs * 0.30 + shY,
-                      pos.z - fz * camDist + rz * (outOff + shX));
-  camera.lookAt(pos.x + fx * 9.5 + rx * cl * 0.65, pos.y + 0.70, pos.z + fz * 9.5 + rz * cl * 0.65);
-  camera.rotation.z -= cl * 0.10;                        // gentle partial roll, no motion sickness
+  // bike+rider ~40% of screen height, centre-low, whole in deep lean
+  const camDist = 3.90 - Math.min(S.speed / 300, 1) * 0.10 + clAbs * 0.35;
+  const outOff = -cl * 0.30;   // gentle drift to outside: apex visible, bike stays centred
+  camera.position.set(pos.x - fx * camDist + rx * outOff,
+                      pos.y + 1.62 + clAbs * 0.22,
+                      pos.z - fz * camDist + rz * outOff);
+  camera.lookAt(pos.x + fx * 8.5 + rx * cl * 0.40, pos.y + 0.62, pos.z + fz * 8.5 + rz * cl * 0.40);
+  camera.rotation.z -= cl * 0.045;                       // near-zero roll: horizon stays level
   const targetFov = 54 + Math.min(S.speed / 300, 1) * 10;
   const newFov = camera.fov + (targetFov - camera.fov) * (1 - Math.exp(-dt * 3));
   if (Math.abs(newFov - camera.fov) > 0.01) {
@@ -995,9 +1062,8 @@ function updateHUD(dt = 0) {
     mm.beginPath(); mm.arc(x, y, 6, 0, 7); mm.fillStyle = '#ffd60a'; mm.fill();
     mm.strokeStyle = 'rgba(0,0,0,.8)'; mm.lineWidth = 2.5; mm.stroke();
   });
-  { // player: red heading arrow (map x->x, z->y, heading fwd=(sin h, cos h))
-    const { pos, heading } = sample(S.dist);
-    const [x, y] = map(pos), fx = Math.sin(heading), fy = Math.cos(heading);
+  { // player: red heading arrow at the bike's real position/heading
+    const [x, y] = map({ x: S.x, z: S.z }), fx = Math.sin(S.heading), fy = Math.cos(S.heading);
     const px = -fy, py = fx;
     mm.beginPath();
     mm.moveTo(x + fx * 17, y + fy * 17);
@@ -1016,8 +1082,9 @@ function bigMsg(t, color = '#fff') {
 }
 function showMenu(finished = false) {
   $('menu').style.display = 'flex';
-  document.querySelector('#menu .sub').textContent = finished
-    ? `FINISH P${position()} • BEST ${fmt(S.best)}` : 'RACE 3 LAP • JEREZ • 5 RIVAL';
+  document.querySelector('#menu .sub').innerHTML = finished
+    ? `FINISH P${position()} • BEST ${fmt(S.best)} • <span style="color:#ffd60a">v3.2</span>`
+    : 'RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.2</span>';
   $('startBtn').textContent = finished ? 'RACE LAGI' : 'TAP TO RACE';
 }
 $('startBtn').addEventListener('click', () => {
@@ -1071,6 +1138,7 @@ showMenu();
 if (AUTO) {   // screenshot test: skip menu/countdown, ride automatically
   $('menu').style.display = 'none';
   reset(); S.state = 'racing'; S.dist = parseFloat(params.get('dist') || '0');
+  placePlayerAtDist(S.dist);
   S.speed = parseFloat(params.get('speed') || '120');
   S.gear = S.speed > 180 ? 5 : S.speed > 120 ? 4 : 3;
   S.lean = TEST_LEAN; S.steer = Math.sign(TEST_LEAN);
@@ -1103,13 +1171,19 @@ function frame(now) {
     autoT += dt;
     S.throttle = true;
     if (S.rpm > 0.93 && S.gear < 6) S.gear++;
-    if (TEST_STEER !== null) { S.steer = TEST_STEER; S.throttle = true; S.brake = false; }
-    else if (!TEST_LEAN) {  // simple auto-rider: lean into curvature ahead
-      const cur = curvature(S.dist + 45);
-      const need = Math.atan((S.speed / 3.6) ** 2 * cur / 9.81);
-      S.steer = Math.min(Math.max(-need * 1.35 - S.lat * 0.10 - S.latVel * 0.06, -1), 1);
-      S.throttle = Math.abs(cur) < 0.012 || S.speed < 150;
-      S.brake = Math.abs(cur) > 0.016 && S.speed > 170;
+    if (TEST_STEER !== null) { S.steer = window.__steerOverride ?? TEST_STEER; S.throttle = true; S.brake = false; }
+    else if (!TEST_LEAN) {  // auto-rider: pure-pursuit a point ahead on the
+      // centerline; heading error -> steer (err>0 = target left = steer<0)
+      const v = S.speed / 3.6;
+      const tgt = sample(S.dist + 12 + v * 0.55).pos;
+      let err = Math.atan2(tgt.x - S.x, tgt.z - S.z) - S.heading;
+      while (err > Math.PI) err -= 2 * Math.PI;
+      while (err < -Math.PI) err += 2 * Math.PI;
+      S.steer = Math.min(Math.max(-err * 3.0, -1), 1);
+      const ahead = Math.max(Math.abs(curvature(S.dist + 55)), Math.abs(curvature(S.dist + 110)));
+      const cornerV = ahead > 0.0008 ? Math.sqrt(9.81 * Math.tan(0.80) * 1.45 / ahead) * 3.6 : 292;
+      S.throttle = S.speed < cornerV + 12;
+      S.brake = S.speed > cornerV + 26;
     }
   }
   update(dt);
@@ -1117,10 +1191,12 @@ function frame(now) {
   if (!AUTO) adaptQuality(dt);
   window.__game = { state: S.state, speed: Math.round(S.speed), dist: Math.round(S.dist),
                     lean: +S.lean.toFixed(2), lat: +S.lat.toFixed(2), pos: position(), lap: S.lap,
+                    heading: +S.heading.toFixed(3), x: +S.x.toFixed(1), z: +S.z.toFixed(1),
+                    offTrack: S.offTrack, crashed: S.crashed,
                     calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
 }
 requestAnimationFrame(frame);
-if (params.has('shot')) window.__dbg = { renderer, scene, camera, THREE };
+if (params.has('shot')) window.__dbg = { renderer, scene, camera, THREE, S, stepGame, sample, curvature, LAP_LEN, placePlayerAtDist, update };
 </script>
 </body>
 </html>
