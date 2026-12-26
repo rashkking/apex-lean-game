@@ -2,6 +2,8 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Apex Lean — prototipe ala MotoGP 25</title>
 <style>
@@ -134,7 +136,7 @@
 <div id="bigMsg"></div>
 <div id="menu" style="display:none">
   <h1>APEX <span>LEAN</span></h1>
-  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL</div>
+  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.1</span></div>
   <button id="startBtn">TAP TO RACE</button>
   <div class="help">‹ › miring/belok &nbsp;•&nbsp; REM rem &nbsp;•&nbsp; GAS gas &nbsp;•&nbsp; G−/G+ gear</div>
   <div class="credit">Bike: "DUCATI_MotoGP" by salvav2 (CC Attribution) • Track: "MotoGp Jerez Track" by antoniopepe (CC Attribution) • Rider + props: original, dibuat di Blender. Bukan aset/logo MotoGP asli.</div>
@@ -667,7 +669,7 @@ const S = {
   lap: 1, lapTime: 0, best: null, throttle: false, brake: false,
   throttleIn: 0, brakeIn: 0, leanVel: 0, latVel: 0, slide: 0, slideTimer: 0,
   sliding: false, offTrack: false, crashed: false, crashTimer: 0,
-  camHeading: sample(0).heading, wheel: 0, pitch: 0, finished: false
+  camHeading: sample(0).heading, camLean: 0, wheel: 0, pitch: 0, finished: false
 };
 const TOTAL_LAPS = 3;
 function reset() {
@@ -722,8 +724,11 @@ function physics(dt) {
   S.rpm = Math.min(Math.max(0.18 + 0.82 * (S.speed - gearFloor[S.gear]) / span + S.slide * 0.22, 0.12), 1);
 
   const maxLean = 0.42 + 0.58 * Math.min(S.speed / 190, 1);
-  const stiffness = 26 - Math.min(S.speed / 300, 1) * 11;
-  S.leanVel += ((S.steer * maxLean - S.lean) * stiffness - S.leanVel * 7.5) * dt;
+  // light, eager steering: stiff lean spring (countersteer bites at once),
+  // damping scaled with stiffness (zeta ~0.85) so it settles without wobble;
+  // slightly softer at very high speed for stability
+  const stiffness = 55 - Math.min(S.speed / 300, 1) * 17;
+  S.leanVel += ((S.steer * maxLean - S.lean) * stiffness - S.leanVel * 1.7 * Math.sqrt(stiffness)) * dt;
   S.lean = Math.min(Math.max(S.lean + S.leanVel * dt, -1.05), 1.05);
 
   const slideDemand = S.throttleIn * Math.max(0, leanAbs - 0.55) * (S.speed > 60 ? 1.6 : 0.4);
@@ -733,10 +738,12 @@ function physics(dt) {
 
   const v = S.speed / 3.6;
   // lateral offset in metres, + = screen right. Lean right (+) accelerates
-  // right; curvature>0 means the track bends LEFT, so its centripetal demand
-  // pulls lat negative and must be matched by leaning left.
-  const latAccel = 5.1 * (Math.tan(S.lean) - curvature(S.dist + 30) * v * v / 9.81);
-  S.latVel += (latAccel - S.latVel * 2.2) * dt;
+  // right. curvature>0 means the track bends LEFT (heading grows toward
+  // screen-left), so inertia pushes the bike OUT to the right (+lat) and
+  // leaning LEFT (tan<0) balances it: equilibrium tan(lean) = -curv*v^2/g.
+  // (v3 had this sign flipped: holding a line demanded counter-lean.)
+  const latAccel = 7.5 * (Math.tan(S.lean) + curvature(S.dist + 30) * v * v / 9.81);
+  S.latVel += (latAccel - S.latVel * 1.5) * dt;
   S.lat = Math.min(Math.max(S.lat + S.latVel * dt, -9.6), 9.6);
   S.offTrack = Math.abs(S.lat) > 6.2;   // asphalt half-width ~6.35 m
 
@@ -840,21 +847,26 @@ function update(dt) {
   let dh = heading - S.camHeading;
   while (dh > Math.PI) dh -= 2 * Math.PI;
   while (dh < -Math.PI) dh += 2 * Math.PI;
-  S.camHeading += dh * Math.min(1, dt * 6);
+  S.camHeading += dh * (1 - Math.exp(-dt * 9));
+  // smoothed lean drives all camera cornering moves: no snatch on entry/exit
+  S.camLean += (S.lean - S.camLean) * (1 - Math.exp(-dt * 5));
+  const cl = S.camLean, clAbs = Math.min(Math.abs(cl), 1);
   const fx = Math.sin(S.camHeading), fz = Math.cos(S.camHeading);
   const rx = -fz, rz = fx;   // screen-right vector
-  const camDist = 4.05 - Math.min(S.speed / 300, 1) * 0.2;
-  const outOff = -S.lean * 0.85;   // drift to outside of bend: apex stays visible
-  const shake = Math.max(0, S.speed - 235) / 65 * 0.012;
+  // pull back + rise a little in deep lean so the whole bike stays in frame
+  const camDist = 4.15 - Math.min(S.speed / 300, 1) * 0.15 + clAbs * 0.45;
+  const outOff = -cl * 0.42;   // gentle drift to outside: apex visible, bike stays centred
+  const shake = Math.max(0, S.speed - 235) / 65 * 0.008;
   const shY = Math.sin(performance.now() / 47) * shake, shX = Math.cos(performance.now() / 39) * shake;
   camera.position.set(pos.x - fx * camDist + rx * (outOff + shX),
-                      pos.y + 1.40 + shY,
+                      pos.y + 1.48 + clAbs * 0.30 + shY,
                       pos.z - fz * camDist + rz * (outOff + shX));
-  camera.lookAt(pos.x + fx * 11 + rx * S.lean * 1.6, pos.y + 0.72, pos.z + fz * 11 + rz * S.lean * 1.6);
-  camera.rotation.z -= S.lean * 0.16;                    // partial roll with the bike
-  const targetFov = 54 + Math.min(S.speed / 300, 1) * 11;
-  if (Math.abs(camera.fov - targetFov) > 0.05) {
-    camera.fov = targetFov; camera.updateProjectionMatrix();
+  camera.lookAt(pos.x + fx * 9.5 + rx * cl * 0.65, pos.y + 0.70, pos.z + fz * 9.5 + rz * cl * 0.65);
+  camera.rotation.z -= cl * 0.10;                        // gentle partial roll, no motion sickness
+  const targetFov = 54 + Math.min(S.speed / 300, 1) * 10;
+  const newFov = camera.fov + (targetFov - camera.fov) * (1 - Math.exp(-dt * 3));
+  if (Math.abs(newFov - camera.fov) > 0.01) {
+    camera.fov = newFov; camera.updateProjectionMatrix();
   }
   sun.position.set(pos.x + 60, pos.y + 120, pos.z + 40);
   sun.target.position.copy(pos);
@@ -1095,7 +1107,7 @@ function frame(now) {
     else if (!TEST_LEAN) {  // simple auto-rider: lean into curvature ahead
       const cur = curvature(S.dist + 45);
       const need = Math.atan((S.speed / 3.6) ** 2 * cur / 9.81);
-      S.steer = Math.min(Math.max(-need * 1.6, -1), 1);
+      S.steer = Math.min(Math.max(-need * 1.35 - S.lat * 0.10 - S.latVel * 0.06, -1), 1);
       S.throttle = Math.abs(cur) < 0.012 || S.speed < 150;
       S.brake = Math.abs(cur) > 0.016 && S.speed > 170;
     }
