@@ -84,7 +84,7 @@
   #btnRem{background:rgba(225,6,0,.34)}#btnRem.on{background:rgba(225,6,0,.95)}
   #btnGas{background:rgba(48,209,88,.34)}#btnGas.on{background:rgba(48,209,88,.95)}
   .gearBtn{width:64px;height:38px;border-radius:12px;background:rgba(8,12,20,.38);font-size:14px}
-  #menu{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:4.5%;gap:11px;
+  #menu{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:2%;gap:7px;
     background:linear-gradient(180deg,rgba(4,7,12,.52),rgba(4,7,12,.18) 45%,rgba(4,7,12,.62));color:#fff;text-align:center;padding:20px}
   #menu h1{font-size:min(68px,9.5cqw);font-weight:900;font-style:italic;letter-spacing:1px;text-shadow:0 4px 22px rgba(0,0,0,.65)}
   #menu h1 span{color:#ff2a1e}
@@ -125,6 +125,10 @@
   #menu h1{text-shadow:0 4px 22px rgba(0,0,0,.65),0 0 42px rgba(225,6,0,.35)}
   #startBtn{animation:pulseBtn 1.6s ease-in-out infinite}
   @keyframes pulseBtn{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+  #setup{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:96%}
+  #setup button{padding:5px 9px;border-radius:10px;background:rgba(8,12,20,.62);font-size:12px;backdrop-filter:blur(6px)}
+  #setup button b{color:#ffd60a}
+  #tires{margin-top:5px;font-size:10.5px;font-weight:800;text-align:right;text-shadow:0 1px 6px #000;font-variant-numeric:tabular-nums}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
 </head>
@@ -148,6 +152,7 @@
   <div><span class="badge" id="slide">REAR SLIDE!</span> <span class="badge" id="invalid">INVALID LAP</span></div>
   <div id="lapTime" class="glass">0:00.000</div>
   <div id="assists"><span id="aTCS">TCS</span><span id="aAW">AW</span><span id="aEBS">EBS</span><span id="aPWR">PWR</span></div>
+  <div id="tires">F 85° 100% • R 85° 100%</div>
 </div>
 <div class="hud" id="dialWrap">
   <canvas id="dial" width="372" height="372"></canvas>
@@ -172,9 +177,10 @@
 <div id="bigMsg"></div>
 <div id="menu" style="display:none">
   <h1>APEX <span>LEAN</span></h1>
-  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.3</span></div>
+  <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v4.0</span></div>
   <div class="madeBy">made by king yarrr😈</div>
   <button id="startBtn">TAP TO RACE</button>
+  <div id="setup"></div>
   <div class="help">‹ › miring/belok &nbsp;•&nbsp; REM rem &nbsp;•&nbsp; GAS gas &nbsp;•&nbsp; G−/G+ gear</div>
   <div class="credit">Bike: "DUCATI_MotoGP" by salvav2 (CC Attribution) • Track: "MotoGp Jerez Track" by antoniopepe (CC Attribution) • Rider + props: original, dibuat di Blender. Bukan aset/logo MotoGP asli.</div>
 </div>
@@ -781,9 +787,18 @@ function makeBike(riderTint, helmetTint) {
 const player = makeBike(null, 0xf2f2f2);   // white helmet: readable from behind
 const RIVAL_CODES = ['BLU','YEL','GRN','PUR','TEA'];
 const RIVAL_TINTS = [[0x1450c8,0xffffff],[0xf0b400,0x101418],[0x0a8a4a,0xffd60a],[0x7a1fa2,0xffffff],[0x0e7c86,0xe10600]];
+// v4.0 AI characters: same base model, different brains
+const AI_CHARS = [
+  { name: 'Aggressive',  skill: 0.985, brakeLate: 0.82, apex: 1.15, overtake: 1.0, defend: 0.3, mistake: 0.010 },
+  { name: 'Defensive',   skill: 0.965, brakeLate: 1.00, apex: 0.95, overtake: 0.4, defend: 1.0, mistake: 0.005 },
+  { name: 'Balanced',    skill: 0.975, brakeLate: 0.95, apex: 1.00, overtake: 0.7, defend: 0.6, mistake: 0.006 },
+  { name: 'LateBraking', skill: 0.970, brakeLate: 0.74, apex: 0.90, overtake: 0.8, defend: 0.4, mistake: 0.012 },
+  { name: 'Consistent',  skill: 0.960, brakeLate: 1.05, apex: 1.00, overtake: 0.5, defend: 0.5, mistake: 0.002 },
+];
 const rivals = RIVAL_TINTS.map((t, i) => ({
   ...makeBike(t[0], t[1]), dist: 14 + i * 9, lat: (i % 2 ? 2.4 : -2.4), speed: 0,
-  skill: 0.90 + i * 0.022, wheel: 0, code: RIVAL_CODES[i], tint: t[0]
+  skill: AI_CHARS[i].skill, char: AI_CHARS[i], wheel: 0, code: RIVAL_CODES[i], tint: t[0],
+  mistakeT: 0, mistakeLat: 0, offT: 0
 }));
 
 // ---------- FX particles: one pooled Points (sparks + smoke + dust) ----------
@@ -893,6 +908,15 @@ function updateFX(dt, pos, heading) {
   fxUpdate(dt);
 }
 
+// ---------- bike setup (v4.0): every value really drives the simulation ----------
+const SETUP = Object.assign({ tcs: 2, aw: 2, ebs: 2, pwr: 3, brakeBal: 0.65,
+  gearing: 1, sens: 1.0, autoGear: true, gyro: false },
+  JSON.parse(localStorage.getItem('apexSetup') || '{}'));
+function saveSetup() { localStorage.setItem('apexSetup', JSON.stringify(SETUP)); }
+const PWR_MAP = [0.72, 0.85, 0.93, 1.0];        // power map torque cap by level
+const EBS_MAP = [1.25, 1.0, 0.7, 0.4];          // higher EBS = less engine braking
+const GEARING_TOP = [0.93, 1.0, 1.06], GEARING_ACC = [1.09, 1.0, 0.94];
+
 // ---------- state + custom motorcycle physics (ported from native build) ----------
 const S = {
   state: 'menu', countdown: 3, cdTimer: 0,
@@ -903,7 +927,12 @@ const S = {
   lap: 1, lapTime: 0, best: null, throttle: false, brake: false,
   throttleIn: 0, brakeIn: 0, leanVel: 0, latVel: 0, slide: 0, slideTimer: 0,
   sliding: false, offTrack: false, crashed: false, crashTimer: 0,
-  camHeading: sample(0).heading, camLean: 0, wheel: 0, pitch: 0, finished: false
+  camHeading: sample(0).heading, camLean: 0, wheel: 0, pitch: 0, finished: false,
+  // v4.0 connected physics state
+  loadF: 0.5, suspF: 0, suspR: 0, accelLong: 0, wheelie: 0,
+  tireTempF: 85, tireTempR: 85, tireWearF: 0, tireWearR: 0,
+  gripUseF: 0, gripUseR: 0, tuckWarn: false, tuckTimer: 0, kerb: false,
+  tcsCut: 0, analogSteer: 0
 };
 const TOTAL_LAPS = 3;
 function placePlayerAtDist(dist) {
@@ -916,7 +945,10 @@ function placePlayerAtDist(dist) {
 function reset() {
   Object.assign(S, { speed: 0, gear: 1, rpm: .18, lean: 0, lat: 0, dist: 0, lap: 1, lapTime: 0,
     throttleIn: 0, brakeIn: 0, leanVel: 0, latVel: 0, slide: 0, slideTimer: 0,
-    sliding: false, offTrack: false, crashed: false, finished: false });
+    sliding: false, offTrack: false, crashed: false, finished: false,
+    loadF: 0.5, suspF: 0, suspR: 0, accelLong: 0, wheelie: 0,
+    tireTempF: 85, tireTempR: 85, tireWearF: 0, tireWearR: 0,
+    gripUseF: 0, gripUseR: 0, tuckWarn: false, tuckTimer: 0, tcsCut: 0 });
   rivals.forEach((r, i) => { r.dist = 14 + i * 9; r.speed = 0; });
   placePlayerAtDist(0);
 }
@@ -965,76 +997,157 @@ function startAudio() {
   const windGain = ctx.createGain(); windGain.gain.value = 0;
   wind.connect(windFilt); windFilt.connect(windGain); windGain.connect(ctx.destination);
   osc.start(); osc2.start(); sub.start(); wind.start();
-  audio = { ctx, osc, osc2, sub, gain, filt, windGain };
+  const slideSrc = ctx.createBufferSource(); slideSrc.buffer = noiseBuf; slideSrc.loop = true; slideSrc.playbackRate.value = 0.7;
+  const slideFilt = ctx.createBiquadFilter(); slideFilt.type = 'bandpass'; slideFilt.frequency.value = 1800; slideFilt.Q.value = 1.4;
+  const slideGain = ctx.createGain(); slideGain.gain.value = 0;
+  slideSrc.connect(slideFilt); slideFilt.connect(slideGain); slideGain.connect(ctx.destination); slideSrc.start();
+  const ambSrc = ctx.createBufferSource(); ambSrc.buffer = noiseBuf; ambSrc.loop = true; ambSrc.playbackRate.value = 0.22;
+  const ambFilt = ctx.createBiquadFilter(); ambFilt.type = 'lowpass'; ambFilt.frequency.value = 320;
+  const ambGain = ctx.createGain(); ambGain.gain.value = 0.006;   // track ambience
+  ambSrc.connect(ambFilt); ambFilt.connect(ambGain); ambGain.connect(ctx.destination); ambSrc.start();
+  audio = { ctx, osc, osc2, sub, gain, filt, windGain, slideGain };
 }
 
+function shiftBlip() {   // gear-shift clunk/blip, procedural
+  if (!audio) return;
+  const t = audio.ctx.currentTime, o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
+  o.type = 'square'; o.frequency.setValueAtTime(320, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.07);
+  g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+  o.connect(g); g.connect(audio.ctx.destination); o.start(t); o.stop(t + 0.1);
+}
+function crashThud() {
+  if (!audio) return;
+  const t = audio.ctx.currentTime, o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.3);
+  g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+  o.connect(g); g.connect(audio.ctx.destination); o.start(t); o.stop(t + 0.4);
+}
 function physics(dt) {
   S.throttleIn += ((S.throttle ? 1 : 0) - S.throttleIn) * Math.min(1, dt * (S.throttle ? 5 : 9));
   S.brakeIn += ((S.brake ? 1 : 0) - S.brakeIn) * Math.min(1, dt * (S.brake ? 7 : 10));
-  const gearTop = [0, 95, 135, 175, 215, 255, 292], gearFloor = [0, 0, 55, 85, 115, 150, 185];
+  const gearTop0 = [0, 95, 135, 175, 215, 255, 292], gearFloor0 = [0, 0, 55, 85, 115, 150, 185];
+  const gearTop = gearTop0.map(v => v * GEARING_TOP[SETUP.gearing]);
+  const gearFloor = gearFloor0.map(v => v * GEARING_TOP[SETUP.gearing]);
   const leanAbs = Math.abs(S.lean);
+  const v = S.speed / 3.6;
+
+  // ---- surface grip: asphalt 1, kerb slightly less + buzz, gravel much less ----
+  S.kerb = !S.offTrack && Math.abs(S.lat) > 5.1 && Math.abs(S.lat) <= 6.2;
+  const surface = S.offTrack ? 0.45 : S.kerb ? 0.92 : 1.0;
+  // ---- tire temperature / wear -> grip factor (peak 80-110C, max -12% worn) ----
+  const tireGrip = (temp, wear) =>
+    (temp < 60 ? 0.88 + temp / 60 * 0.10 : temp <= 112 ? 1.0 : Math.max(0.86, 1 - (temp - 112) * 0.004))
+    * (1 - Math.min(wear, 1) * 0.12);
+  const gripF = tireGrip(S.tireTempF, S.tireWearF) * surface;
+  const gripR = tireGrip(S.tireTempR, S.tireWearR) * surface;
+
+  // ---- weight transfer: braking loads the front, throttle loads the rear ----
+  // (Codex-reviewed caps: +-10-15% load, ~200ms smoothing, total load constant)
+  const loadTarget = Math.min(0.66, Math.max(0.34,
+    0.5 + S.brakeIn * 0.14 - S.throttleIn * (S.gear <= 2 ? 0.12 : 0.08)));
+  S.loadF += (loadTarget - S.loadF) * Math.min(1, dt * 5);
+  const loadR = 1 - S.loadF;
+  S.suspF += ((S.loadF - 0.5) * 2 - S.suspF) * Math.min(1, dt * 7);   // fork dive
+  S.suspR += ((loadR - 0.5) * 2 - S.suspR) * Math.min(1, dt * 7);     // rear squat
+
+  // ---- lateral demand from lean (cornering force), shared by both tires ----
+  const latDemand = Math.min(1.25, Math.abs(Math.tan(S.lean)) * 0.60 * Math.min(S.speed / 110, 1));
+
+  // ---- engine: per-gear curve x power map x gearing; TCS cuts on rear slip ----
   const cornerLoad = Math.min(1.15, leanAbs * (0.35 + S.speed / 230));
   const driveGrip = Math.max(0.12, 1 - cornerLoad * cornerLoad * 0.85);
+  const slideDemandRaw = S.throttleIn * Math.max(0, leanAbs - 0.62) * (S.speed > 60 ? 1.7 : 0.4);
+  const tcsAuthority = [0, 0.35, 0.6, 0.82][SETUP.tcs];
+  S.tcsCut += (Math.min(slideDemandRaw, 1) * tcsAuthority - S.tcsCut) * Math.min(1, dt * 8);
   let accel = 0;
   if (S.throttleIn > 0.01) {
     const headroom = Math.max(0, 1 - S.speed / gearTop[S.gear]);
-    accel += (30 - S.gear * 2.6) * (0.30 + 0.70 * headroom) * S.throttleIn * (0.45 + 0.55 * driveGrip);
-    if (S.gear <= 2 && S.speed < 130) accel = Math.min(accel, 24);   // wheelie limit
-  }
-  accel -= 72 * S.brakeIn * (1 - leanAbs * 0.55);                     // weaker braking at lean
-  if (S.throttleIn < 0.05) accel -= (7.5 - S.gear) * Math.min(1, S.speed / 90);  // engine braking
+    const torqueCurve = 0.78 + 0.22 * Math.sin(Math.min(S.rpm, 1) * Math.PI * 0.62); // builds with rpm
+    accel += (35 - S.gear * 2.6) * (0.42 + 0.58 * headroom) * torqueCurve
+      * S.throttleIn * (1 - S.tcsCut) * PWR_MAP[SETUP.pwr] * GEARING_ACC[SETUP.gearing]
+      * (0.45 + 0.55 * driveGrip) * (0.55 + loadR);   // rear load = drive traction
+    // wheelie: front gets light under hard low-gear drive; AW caps it by level
+    S.wheelie = Math.min(1, Math.max(0, accel - 13) / 16) * (S.gear <= 2 ? 1 : 0.35);
+    const awCap = [30, 25, 21, 17][SETUP.aw];
+    if (S.gear <= 2 && S.speed < 140) accel = Math.min(accel, awCap);
+  } else S.wheelie *= Math.max(0, 1 - dt * 4);
+
+  // ---- brakes: front/rear split by brake balance, each limited by its
+  // traction circle (longitudinal^2 + lateral^2 <= (load*grip)^2) ----
+  const brakeTotal = 84 * S.brakeIn;
+  const brakeFdem = brakeTotal * SETUP.brakeBal, brakeRdem = brakeTotal * (1 - SETUP.brakeBal);
+  const capF = 62 * (0.32 + S.loadF) * gripF, capR = 62 * (0.32 + loadR) * gripR;
+  const latF = latDemand * 58 * (0.4 + S.loadF), latR = latDemand * 58 * (0.4 + loadR);
+  S.gripUseF = Math.hypot(brakeFdem, latF) / capF;
+  S.gripUseR = Math.hypot(brakeRdem + accel * 0.8, latR) / capR;
+  const brakeF = brakeFdem / Math.max(1, Math.sqrt(S.gripUseF)); // saturated tire gives less, softly
+  const brakeR = brakeRdem / Math.max(1, Math.sqrt(S.gripUseR));
+  accel -= brakeF + brakeR;
+  if (S.throttleIn < 0.05)  // engine braking, EBS level really changes it
+    accel -= (7.5 - S.gear) * Math.min(1, S.speed / 90) * EBS_MAP[SETUP.ebs] * (0.5 + loadR);
   accel -= S.speed * S.speed * 0.000105 + S.speed * 0.012;            // aero drag + rolling
   if (S.offTrack) accel -= 34 * Math.min(1, S.speed / 120);           // gravel
+  S.accelLong += (accel - S.accelLong) * Math.min(1, dt * 6);
   S.speed = Math.min(Math.max(S.speed + accel * dt, 0), 299);
-  if (S.speed < gearFloor[S.gear] - 18 && S.gear > 1 && !S.throttle) S.gear--;
+  if (SETUP.autoGear) {
+    if (S.rpm > 0.94 && S.gear < 6 && S.throttle) { S.gear++; shiftBlip(); }
+    if (S.speed < gearFloor[S.gear] - 14 && S.gear > 1) S.gear--;
+  } else if (S.speed < gearFloor[S.gear] - 26 && S.gear > 1 && !S.throttle) S.gear--;
   const span = Math.max(gearTop[S.gear] - gearFloor[S.gear], 1);
   S.rpm = Math.min(Math.max(0.18 + 0.82 * (S.speed - gearFloor[S.gear]) / span + S.slide * 0.22, 0.12), 1);
 
-  // deep progressive lean even at 80-90 km/h (reference feel), capped ~57deg
-  const maxLean = 0.30 + 0.70 * Math.min(S.speed / 130, 1);
-  // light, eager steering: stiff lean spring (countersteer bites at once),
-  // damping scaled with stiffness (zeta ~0.85) so it settles without wobble;
-  // slightly softer at very high speed for stability
-  const stiffness = 55 - Math.min(S.speed / 300, 1) * 17;
+  // ---- tire heat/wear from actual usage + sliding (slow, max ~-12% grip) ----
+  S.tireTempF += ((S.gripUseF * 15 + latDemand * 6) - (S.tireTempF - 72) * 0.09) * dt;
+  S.tireTempR += ((S.gripUseR * 15 + S.slide * 18) - (S.tireTempR - 72) * 0.09) * dt;
+  S.tireTempF = Math.min(Math.max(S.tireTempF, 40), 140);
+  S.tireTempR = Math.min(Math.max(S.tireTempR, 40), 140);
+  if (S.gripUseF > 0.8) S.tireWearF = Math.min(1, S.tireWearF + dt * 0.0005);
+  if (S.gripUseR > 0.8 || S.slide > 0.5) S.tireWearR = Math.min(1, S.tireWearR + dt * 0.0006);
+
+  // deep progressive lean even at 80-90 km/h (reference feel), capped ~57deg.
+  // Front tire saturated under braking = bike stands up / runs wide (real):
+  // lean target shrinks a little, never inverts.
+  const maxLean = (0.30 + 0.70 * Math.min(S.speed / 130, 1)) * (1 - Math.min(Math.max(S.gripUseF - 0.9, 0), 0.35) * 0.35);
+  const stiffness = (55 - Math.min(S.speed / 300, 1) * 17) * SETUP.sens;
   S.leanVel += ((S.steer * maxLean - S.lean) * stiffness - S.leanVel * 1.7 * Math.sqrt(stiffness)) * dt;
   S.lean = Math.min(Math.max(S.lean + S.leanVel * dt, -1.05), 1.05);
 
-  const slideDemand = S.throttleIn * Math.max(0, leanAbs - 0.68) * (S.speed > 60 ? 1.6 : 0.4);
+  // rear slide: demand reduced by TCS intervention, forgiving warn-then-bite
+  const slideDemand = slideDemandRaw * (1 - tcsAuthority * 0.75) / Math.max(gripR, 0.4);
   S.slide += (Math.min(slideDemand, 1) - S.slide) * Math.min(1, dt * 3.2);
   S.sliding = S.slide > 0.45;
   S.slideTimer = S.slide > 0.82 ? S.slideTimer + dt : Math.max(0, S.slideTimer - dt * 2);
 
-  // ---- heading-based turning (v3.2) ----
-  // The bike truly yaws: lean right (+) turns the heading right.
-  // forward=(sin h, cos h); d(forward)/dh = -right, so heading DECREASING
-  // is a right turn (Codex-reviewed sign). Yaw from lean like a real bike
-  // (tan(lean)*g/v) with an arcade grip boost that tapers at top speed,
-  // plus a gentle direct-steer assist at low speed so slow corners obey.
-  const v = S.speed / 3.6;
+  // ---- heading-based turning (v3.2, unchanged sign): lean truly yaws bike ----
   const boost = 1.75 - 0.35 * Math.min(S.speed / 280, 1);
   let yawRate = -Math.tan(S.lean) * 9.81 / Math.max(v, 9) * boost;
   yawRate = Math.min(Math.max(yawRate, -1.1), 1.1);
   yawRate += -S.steer * 0.45 * Math.exp(-v / 12) * Math.min(v / 3, 1);
+  if (S.offTrack) yawRate *= 0.75;                    // gravel: less turning grip
   S.heading += yawRate * dt;
   S.x += Math.sin(S.heading) * v * dt;
   S.z += Math.cos(S.heading) * v * dt;
-  // centerline only measures us now: off-track, height, lap progress
   const near = nearestTrack(S.x, S.z, S.trackIdx);
   S.trackIdx = near.idx;
   S.lat = near.lat;
   S.y += (near.y - S.y) * Math.min(1, dt * 10);
-  S.offTrack = Math.abs(S.lat) > 6.2;   // asphalt half-width ~6.35 m
+  S.offTrack = Math.abs(S.lat) > 6.2;
   let dAlong = near.along - S.along;
   if (dAlong > LAP_LEN / 2) dAlong -= LAP_LEN;
   if (dAlong < -LAP_LEN / 2) dAlong += LAP_LEN;
-  if (Math.abs(dAlong) < 5) S.dist += dAlong;   // reject branch jumps
+  if (Math.abs(dAlong) < 5) S.dist += dAlong;
   S.along = near.along;
   S.lapTime += dt;
 
+  // ---- front tuck: hard braking at deep lean saturates the front tire.
+  // Warning first (HUD + shake), crash only if the rider keeps demanding it.
+  S.tuckWarn = S.gripUseF > 0.88 && S.brakeIn > 0.45 && leanAbs > 0.5 && S.speed > 65;
+  S.tuckTimer = (S.gripUseF > 1.02 && S.brakeIn > 0.65 && leanAbs > 0.52 && S.speed > 55)
+    ? S.tuckTimer + dt : Math.max(0, S.tuckTimer - dt * 2.5);
   const lowside = leanAbs > 1.02 && S.speed > 120 && cornerLoad > 1.05;
-  if (lowside || S.slideTimer > 1.6) {   // forgiving: slide warns long before it bites
+  if (lowside || S.slideTimer > 1.6 || S.tuckTimer > 0.35) {
     S.crashed = true; S.crashTimer = 2.2; S.sliding = false;
-    navigator.vibrate?.(200);
+    navigator.vibrate?.(200); crashThud();
     return;
   }
   if (S.dist >= LAP_LEN * S.lap) {
@@ -1042,19 +1155,54 @@ function physics(dt) {
     S.lap++; S.lapTime = 0;
     if (S.lap > TOTAL_LAPS) { S.finished = true; S.state = 'finished'; showMenu(true); }
   }
-  // pitch: brake dive / accel squat / small wheelie in low gears
-  const targetPitch = S.brakeIn * 0.045 - S.throttleIn * (S.gear <= 2 && S.speed < 120 ? 0.06 : 0.018);
+  // pitch from suspension: brake dive / accel squat / wheelie lift
+  const targetPitch = S.suspF * 0.035 - S.suspR * 0.02 - S.wheelie * 0.055;
   S.pitch += (targetPitch - S.pitch) * Math.min(1, dt * 6);
 }
 
 function rivalStep(r, dt) {
-  const ahead = Math.max(Math.abs(curvature(r.dist + 55)), Math.abs(curvature(r.dist + 110)));
-  const cornerV = ahead > 0.0008 ? Math.sqrt(9.81 * Math.tan(0.96) / ahead) * 3.6 : 292;
-  const target = Math.min(288, cornerV) * r.skill;
-  r.speed += Math.min(Math.max(target - r.speed, -95 * dt), 26 * dt);
+  const c = r.char;
+  // braking point: scan curvature ahead; required decel to reach corner speed
+  // decides target now (late-brakers scan shorter / brake harder)
+  let target = 292;
+  for (const look of [30, 60, 100, 150]) {
+    const curv = Math.abs(curvature(r.dist + look));
+    if (curv < 0.0008) continue;
+    const cornerV = Math.sqrt(9.81 * Math.tan(0.88) / curv) * 3.6;
+    const brakeDist = Math.max(look * c.brakeLate, 8);
+    const reachable = Math.sqrt(Math.max((cornerV/3.6) ** 2 + 2 * 15.5 * brakeDist, 0)) * 3.6;
+    target = Math.min(target, Math.max(cornerV, reachable));
+  }
+  target *= c.skill;
+  // traffic: rider ahead (AI or player) -> lift or overtake offset
+  let wantLat = Math.min(Math.max(-curvature(r.dist + 40) * 300 * c.apex, -3.6), 3.6); // apex line
+  const others = rivals.filter(o => o !== r).map(o => ({ dist: o.dist, lat: o.lat, speed: o.speed }));
+  others.push({ dist: S.dist, lat: S.lat, speed: S.speed });
+  for (const o of others) {
+    const gap = o.dist - r.dist;
+    if (gap > 0 && gap < 26) {                       // someone ahead
+      if (r.speed > o.speed + 4 && c.overtake > 0.45 && gap < 20)
+        wantLat = Math.min(Math.max(o.lat + (o.lat > 0 ? -3.1 : 3.1), -4.4), 4.4); // pass side
+      else if (gap < 11) target = Math.min(target, o.speed + gap * 1.2);            // follow
+    }
+    if (gap < 0 && gap > -16 && c.defend > 0.55 && Math.abs(curvature(r.dist + 45)) > 0.002)
+      wantLat = Math.min(Math.max(-Math.sign(curvature(r.dist + 45)) * 2.6, -3.4), 3.4); // cover inside
+    if (Math.abs(gap) < 7 && Math.abs(o.lat - r.lat) < 1.7)  // collision avoidance
+      wantLat = Math.min(Math.max(r.lat + (r.lat >= o.lat ? 2.0 : -2.0), -4.6), 4.6);
+  }
+  // realistic mistakes: rare, small, bounded (wide line / late brake lift)
+  r.mistakeT -= dt;
+  if (r.mistakeT <= 0) {
+    r.mistakeT = 6 + Math.random() * 14;
+    if (Math.random() < c.mistake * 8) { r.mistakeLat = (Math.random() - 0.5) * 3.4; target *= 0.94; }
+    else r.mistakeLat = 0;
+  }
+  wantLat = Math.min(Math.max(wantLat + r.mistakeLat * 0.4, -4.8), 4.8);
+  const accelLim = target > r.speed ? 20 : -80 / c.brakeLate;
+  r.speed += Math.min(Math.max(target - r.speed, accelLim * dt), 20 * dt);
   r.dist += r.speed / 3.6 * dt;
-  const lineLat = Math.min(Math.max(-curvature(r.dist + 40) * 260, -3.4), 3.4);
-  r.lat += (lineLat - r.lat) * Math.min(1, dt * 1.4);
+  r.lat += (wantLat - r.lat) * Math.min(1, dt * 1.5);
+  if (Math.abs(r.lat) > 6.2) r.offT += dt;   // off-track time, for tests/report
 }
 
 function placeBike(b, dist, lat, lean, dt, speedKmh, pitch = 0, slideYaw = 0, steerVis = 0, drive = 0) {
@@ -1122,6 +1270,10 @@ function update(dt) {
     audio.gain.gain.value = S.state === 'menu' ? 0 : (S.throttle ? 0.062 : 0.032);
     audio.filt.frequency.value = 450 + S.rpm * 2100 + (S.throttle ? 350 : 0);
     audio.windGain.gain.value = S.state === 'menu' ? 0 : Math.pow(S.speed / 300, 2) * 0.05;
+    // tire slide screech + brake scrub + gravel rumble share the noise voice
+    audio.slideGain.gain.value = S.state === 'menu' ? 0
+      : Math.min(0.09, S.slide * 0.07 + (S.brakeIn > 0.7 && S.speed > 90 ? 0.018 : 0)
+        + (S.offTrack && S.speed > 30 ? 0.05 : 0) + (S.kerb && S.speed > 60 ? 0.02 : 0));
   }
   const leanShow = S.crashed ? 1.35 : S.lean;
   const pos = new THREE.Vector3(S.x, S.y, S.z), heading = S.heading;
@@ -1239,14 +1391,16 @@ function updateHUD(dt = 0) {
   document.querySelector('#gasBar i').style.width = (S.throttleIn * 100) + '%';
   document.querySelector('#remBar i').style.width = (S.brakeIn * 100) + '%';
   // grip bars + assists + prompt (cheap, every frame)
-  const cornerLoad = Math.min(1, Math.abs(S.lean) * (0.35 + S.speed / 230));
-  document.querySelector('#gripF i').style.width = (Math.min(1, cornerLoad * 0.85 + S.brakeIn * 0.55) * 100) + '%';
-  document.querySelector('#gripR i').style.width = (Math.min(1, cornerLoad * 0.9 + S.throttleIn * 0.45 + S.slide * 0.4) * 100) + '%';
-  $('aTCS').className = S.slide > 0.25 ? 'on' : '';
-  $('aAW').className = S.throttleIn > 0.6 && S.speed < 150 && S.gear <= 2 ? 'on' : '';
-  $('aEBS').className = S.brakeIn > 0.15 ? 'on' : '';
+  document.querySelector('#gripF i').style.width = (Math.min(1, S.gripUseF) * 100) + '%';
+  document.querySelector('#gripR i').style.width = (Math.min(1, S.gripUseR) * 100) + '%';
+  setText('aTCS', 'TCS' + SETUP.tcs); setText('aAW', 'AW' + SETUP.aw);
+  setText('aEBS', 'EBS' + SETUP.ebs); setText('aPWR', 'PWR' + SETUP.pwr);
+  $('aTCS').className = S.tcsCut > 0.05 ? 'on' : '';
+  $('aAW').className = S.wheelie > 0.35 ? 'on' : '';
+  $('aEBS').className = S.throttleIn < 0.05 && S.speed > 60 ? 'on' : '';
   $('aPWR').className = S.throttleIn > 0.85 ? 'on' : '';
-  setText('prompt', S.crashed ? 'CRASH' : S.offTrack ? 'OFF TRACK'
+  setText('tires', `F ${Math.round(S.tireTempF)}° ${Math.round(100 - S.tireWearF * 100)}% • R ${Math.round(S.tireTempR)}° ${Math.round(100 - S.tireWearR * 100)}%`);
+  setText('prompt', S.crashed ? 'CRASH' : S.tuckWarn ? '⚠ FRONT GRIP!' : S.offTrack ? 'OFF TRACK'
     : Math.abs(S.lean) > 0.35 ? `LEAN ${Math.round(Math.abs(S.lean) * 57.3)}°`
     : S.speed > 260 ? 'TOP SPEED' : 'FREE TRACK');
   hudTimer += dt;
@@ -1349,8 +1503,8 @@ function showMenu(finished = false) {
   document.body.classList.add('inMenu');
   $('menu').style.display = 'flex';
   document.querySelector('#menu .sub').innerHTML = finished
-    ? `FINISH P${position()} • BEST ${fmt(S.best)} • <span style="color:#ffd60a">v3.3</span>`
-    : 'RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v3.3</span>';
+    ? `FINISH P${position()} • BEST ${fmt(S.best)} • <span style="color:#ffd60a">v4.0</span>`
+    : 'RACE 3 LAP • JEREZ • 5 RIVAL • <span style="color:#ffd60a">v4.0</span>';
   $('startBtn').textContent = finished ? 'RACE LAGI' : 'TAP TO RACE';
 }
 function startRace() {
@@ -1369,6 +1523,42 @@ function startRace() {
 }
 $('startBtn').addEventListener('pointerdown', e => { e.preventDefault(); startRace(); });
 $('startBtn').addEventListener('click', startRace);
+
+// ---------- bike setup UI (menu): tap to cycle, saved to localStorage ----------
+function renderSetup() {
+  const items = [
+    ['TCS', SETUP.tcs, () => SETUP.tcs = (SETUP.tcs + 1) % 4],
+    ['AW', SETUP.aw, () => SETUP.aw = (SETUP.aw + 1) % 4],
+    ['EBS', SETUP.ebs, () => SETUP.ebs = (SETUP.ebs + 1) % 4],
+    ['PWR', SETUP.pwr, () => SETUP.pwr = (SETUP.pwr + 1) % 4],
+    ['REM F', Math.round(SETUP.brakeBal * 100) + '%', () => SETUP.brakeBal = SETUP.brakeBal >= 0.8 ? 0.5 : +(SETUP.brakeBal + 0.05).toFixed(2)],
+    ['GEAR', ['PENDEK', 'STD', 'PANJANG'][SETUP.gearing], () => SETUP.gearing = (SETUP.gearing + 1) % 3],
+    ['STEER', SETUP.sens.toFixed(1) + 'x', () => SETUP.sens = SETUP.sens >= 1.6 ? 0.7 : +(SETUP.sens + 0.15).toFixed(2)],
+    ['TRANSMISI', SETUP.autoGear ? 'AUTO' : 'MANUAL', () => SETUP.autoGear = !SETUP.autoGear],
+    ['GYRO', SETUP.gyro ? 'ON' : 'OFF', toggleGyro],
+  ];
+  $('setup').innerHTML = '';
+  for (const [label, val, fn] of items) {
+    const b = document.createElement('button');
+    b.innerHTML = `${label} <b>${val}</b>`;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); saveSetup(); renderSetup(); });
+    $('setup').appendChild(b);
+  }
+}
+let gyroSteer = 0;
+function toggleGyro() {
+  if (!SETUP.gyro && typeof DeviceOrientationEvent !== 'undefined'
+      && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then(r => { SETUP.gyro = r === 'granted'; saveSetup(); renderSetup(); }).catch(() => {});
+  } else SETUP.gyro = !SETUP.gyro;
+}
+addEventListener('deviceorientation', e => {
+  if (!SETUP.gyro || e.gamma === null) return;
+  // stage is CSS-rotated in portrait: gamma drives lean either way, sign
+  // chosen so tilting the top of the phone right steers right
+  gyroSteer = Math.min(Math.max(e.gamma / 28, -1), 1);
+});
+renderSetup();
 
 // ---------- controls: touch + keyboard ----------
 const touch = { gas: new Set(), rem: new Set(), left: new Set(), right: new Set() };
@@ -1390,9 +1580,28 @@ function hold(id, set) {
 }
 hold('btnGas', touch.gas);
 hold('btnRem', touch.rem);
-hold('btnLeft', touch.left);
-hold('btnRight', touch.right);
-$('btnGUp').addEventListener('pointerdown', e => { e.preventDefault(); if (S.gear < 6) S.gear++; });
+// analog steering: press = full lock direction, slide thumb sideways to
+// modulate 0.35..1.0 proportionally (multitouch + capture preserved)
+const analog = { left: new Map(), right: new Map() };
+function analogHold(id, dir, map, set) {
+  const el = $(id);
+  const upd = e => {
+    const r = el.getBoundingClientRect();
+    const frac = Math.min(Math.max(((e.clientX - r.left) / r.width - 0.5) * 2, -1), 1);
+    map.set(e.pointerId, dir * Math.min(1, Math.max(0.35, 0.72 + frac * dir * 0.45)));
+  };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    set.add(e.pointerId); el.classList.add('on'); upd(e);
+  });
+  el.addEventListener('pointermove', e => { if (map.has(e.pointerId)) upd(e); });
+  const end = e => { map.delete(e.pointerId); set.delete(e.pointerId); if (!set.size) el.classList.remove('on'); };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
+analogHold('btnLeft', -1, analog.left, touch.left);
+analogHold('btnRight', 1, analog.right, touch.right);
+$('btnGUp').addEventListener('pointerdown', e => { e.preventDefault(); if (S.gear < 6) { S.gear++; shiftBlip(); } });
 $('btnGDown').addEventListener('pointerdown', e => { e.preventDefault(); if (S.gear > 1) S.gear--; });
 const keys = {};
 addEventListener('keydown', e => {
@@ -1438,8 +1647,11 @@ function frame(now) {
   if (!AUTO) {
     S.throttle = touch.gas.size > 0 || keys['arrowup'] || keys['w'];
     S.brake = touch.rem.size > 0 || keys['arrowdown'] || keys['s'];
-    S.steer = ((touch.right.size > 0 || keys['arrowright'] || keys['d']) ? 1 : 0)
-            - ((touch.left.size > 0 || keys['arrowleft'] || keys['a']) ? 1 : 0);
+    const keySteer = ((keys['arrowright'] || keys['d']) ? 1 : 0) - ((keys['arrowleft'] || keys['a']) ? 1 : 0);
+    S.analogSteer += (keySteer - S.analogSteer) * Math.min(1, dt * 9);  // keyboard ramp = analog feel
+    const touchSteer = [...analog.left.values(), ...analog.right.values()]
+      .reduce((a, b) => a + b, 0);
+    S.steer = Math.min(Math.max(touchSteer + S.analogSteer + (SETUP.gyro ? gyroSteer : 0), -1), 1);
   } else {
     autoT += dt;
     S.throttle = true;
@@ -1465,11 +1677,11 @@ function frame(now) {
   window.__game = { state: S.state, speed: Math.round(S.speed), dist: Math.round(S.dist),
                     lean: +S.lean.toFixed(2), lat: +S.lat.toFixed(2), pos: position(), lap: S.lap,
                     heading: +S.heading.toFixed(3), x: +S.x.toFixed(1), z: +S.z.toFixed(1),
-                    offTrack: S.offTrack, crashed: S.crashed,
+                    offTrack: S.offTrack, crashed: S.crashed, gripUseF: +S.gripUseF.toFixed(2), gripUseR: +S.gripUseR.toFixed(2), tuckWarn: S.tuckWarn, loadF: +S.loadF.toFixed(2),
                     calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
 }
 requestAnimationFrame(frame);
-if (params.has('shot')) window.__dbg = { renderer, scene, camera, THREE, S, stepGame, sample, curvature, LAP_LEN, placePlayerAtDist, update, fxLife };
+if (params.has('shot')) window.__dbg = { renderer, scene, camera, THREE, S, SETUP, rivals, stepGame, physics, rivalStep, sample, curvature, LAP_LEN, placePlayerAtDist, update, fxLife, reset };
 </script>
 </body>
 </html>
