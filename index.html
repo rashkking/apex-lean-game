@@ -7,77 +7,119 @@
 <style>
   *{margin:0;padding:0;box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;touch-action:none}
-  #game{position:fixed;inset:0}
-  canvas.webgl{display:block}
-  .hud{position:fixed;z-index:5;color:#fff;pointer-events:none}
-  #panelTL{top:8px;left:10px;display:flex;gap:7px;align-items:center;background:rgba(8,12,20,.55);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:5px 8px}
-  #panelTL .title{font-weight:800;font-size:13px;letter-spacing:.5px}
-  #panelTL .mode{color:#ff3b30;font-weight:800;font-size:11px;letter-spacing:1px}
-  #panelTL .lap{font-weight:700;font-size:12px;margin-top:2px}
-  #panelTL .best{font-size:11px;opacity:.85;font-variant-numeric:tabular-nums}
-  #posBig{font-size:22px;font-weight:900;line-height:1}
-  #minimap{background:rgba(0,0,0,.45);border-radius:8px}
+  /* #stage = the whole game. Portrait phones get it rotated 90deg so the
+     game is ALWAYS landscape (user's phone cannot rotate). */
+  #stage{position:fixed;inset:0;overflow:hidden;background:#000;container-type:inline-size}
+  @media (orientation:portrait){
+    #stage{inset:auto;left:50%;top:50%;width:100dvh;height:100dvw;
+      transform:translate(-50%,-50%) rotate(90deg);transform-origin:center center}
+  }
+  #game{position:absolute;inset:0}
+  canvas.webgl{display:block;width:100%;height:100%}
+  .hud{position:absolute;z-index:5;color:#fff;pointer-events:none}
+  .glass{background:linear-gradient(160deg,rgba(16,20,28,.78),rgba(8,11,17,.62));
+    border:1px solid rgba(255,255,255,.16);border-radius:14px;
+    box-shadow:0 10px 28px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14);
+    backdrop-filter:blur(10px) saturate(1.25);-webkit-backdrop-filter:blur(10px) saturate(1.25)}
+  #panelTL{top:10px;left:12px;display:flex;gap:10px;align-items:center;padding:8px 12px 8px 10px}
+  #panelTL::before{content:'';align-self:stretch;width:5px;border-radius:3px;
+    background:linear-gradient(180deg,#ff2a1e,#a30000)}
+  #posBig{font-size:30px;font-weight:900;font-style:italic;line-height:.95;letter-spacing:-.5px}
+  #panelTL .mode{color:#ff453a;font-weight:800;font-size:10px;letter-spacing:1.6px;margin-top:2px}
+  #panelTL .title{font-weight:900;font-style:italic;font-size:14px;letter-spacing:.6px}
+  #panelTL .lap{font-weight:800;font-size:12px;margin-top:2px;letter-spacing:.4px}
+  #panelTL .best{font-size:11px;opacity:.82;font-variant-numeric:tabular-nums;font-weight:600}
+  #minimap{display:block;border-radius:9px;background:rgba(5,8,13,.55);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
   #panelTR{top:10px;right:12px;text-align:right}
-  #lapTime{display:inline-block;background:rgba(8,12,20,.55);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:4px 10px;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
-  .badge{display:none;margin-bottom:5px;padding:3px 9px;border-radius:5px;font-size:12px;font-weight:800}
+  #lapTime{display:inline-block;padding:6px 14px;font-size:19px;font-weight:900;font-style:italic;
+    font-variant-numeric:tabular-nums;letter-spacing:.5px}
+  .badge{display:none;margin-bottom:6px;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:900;letter-spacing:.6px}
   #invalid{background:#e10600;color:#fff}
   #slide{background:#ffd60a;color:#000}
-  #dialWrap{right:12px;bottom:104px;width:92px;height:92px}
-  #dial{width:92px;height:92px}
-  #gearTxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-  #gearTxt .g{font-size:31px;font-weight:900;line-height:1}
-  #gearTxt .s{font-size:13px;font-weight:700;opacity:.9}
-  #bars{right:12px;bottom:94px;width:92px}
-  .bar{height:6px;background:rgba(255,255,255,.25);border-radius:3px;margin-top:4px;overflow:hidden}
-  .bar i{display:block;height:100%;width:0%}
-  #gasBar i{background:#30d158}#remBar i{background:#ff453a}
-  .controls{position:fixed;z-index:6;bottom:14px;display:flex;gap:12px;align-items:flex-end}
+  #dialWrap{right:14px;bottom:108px;width:124px;height:124px}
+  #dial{width:124px;height:124px;display:block;filter:drop-shadow(0 10px 22px rgba(0,0,0,.5))}
+  #gearTxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:26px}
+  #gearTxt .g{font-size:40px;font-weight:900;font-style:italic;line-height:.95;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+  #gearTxt .s{font-size:14px;font-weight:800;opacity:.95;font-variant-numeric:tabular-nums}
+  #gearTxt .s small{font-size:9px;font-weight:700;opacity:.75;letter-spacing:1px}
+  #bars{position:absolute;left:14px;right:14px;bottom:9px}
+  .bar{height:5px;background:rgba(255,255,255,.18);border-radius:3px;margin-top:3px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0%;border-radius:3px}
+  #gasBar i{background:linear-gradient(90deg,#1db954,#30d158)}#remBar i{background:linear-gradient(90deg,#ff453a,#ff7a5c)}
+  .controls{position:absolute;z-index:6;bottom:14px;display:flex;gap:12px;align-items:flex-end}
   #ctlL{left:16px;flex-direction:column;align-items:flex-start}
   #ctlR{right:16px}
   .row{display:flex;gap:12px}
-  button{pointer-events:auto;border:2px solid rgba(255,255,255,.45);color:#fff;font-weight:800;cursor:pointer}
-  .steer{width:78px;height:78px;border-radius:50%;background:rgba(8,12,20,.38);font-size:40px}
-  .steer.on{background:rgba(0,0,0,.88)}
-  .pedal{width:92px;height:80px;border-radius:16px;font-size:18px;backdrop-filter:blur(4px)}
+  button{pointer-events:auto;border:2px solid rgba(255,255,255,.45);color:#fff;font-weight:800;cursor:pointer;font-family:inherit}
+  .steer{width:78px;height:78px;border-radius:50%;background:rgba(8,12,20,.38);font-size:40px;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  .steer.on{background:rgba(225,6,0,.85)}
+  .pedal{width:92px;height:80px;border-radius:16px;font-size:18px;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
   #btnRem{background:rgba(225,6,0,.34)}#btnRem.on{background:rgba(225,6,0,.95)}
   #btnGas{background:rgba(48,209,88,.34)}#btnGas.on{background:rgba(48,209,88,.95)}
   .gearBtn{width:64px;height:38px;border-radius:12px;background:rgba(8,12,20,.38);font-size:14px}
-  #menu{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;background:rgba(0,0,0,.38);color:#fff;text-align:center;padding:20px}
-  #menu h1{font-size:clamp(38px,9vw,64px);font-weight:900;letter-spacing:2px;text-shadow:0 4px 18px rgba(0,0,0,.6)}
-  #menu .sub{font-weight:800;letter-spacing:2px}
-  #startBtn{background:#e10600;border:none;border-radius:18px;padding:16px 46px;font-size:22px}
-  #menu .help{font-weight:700;opacity:.92}
-  #menu .credit{font-size:11px;opacity:.8;max-width:760px}
-  #bigMsg{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;font-size:clamp(54px,14vw,110px);font-weight:900;color:#fff;text-shadow:0 6px 24px rgba(0,0,0,.7);pointer-events:none}
-  #loading{position:fixed;inset:0;z-index:20;background:#0b1220;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
-#vignette{position:fixed;inset:0;z-index:4;pointer-events:none;opacity:.35;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,10,.55) 100%)}
+  #menu{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;
+    background:linear-gradient(180deg,rgba(4,7,12,.52),rgba(4,7,12,.18) 45%,rgba(4,7,12,.62));color:#fff;text-align:center;padding:20px}
+  #menu h1{font-size:min(68px,9.5cqw);font-weight:900;font-style:italic;letter-spacing:1px;text-shadow:0 4px 22px rgba(0,0,0,.65)}
+  #menu h1 span{color:#ff2a1e}
+  #menu .sub{font-weight:800;letter-spacing:2.5px;font-size:13px}
+  #startBtn{background:linear-gradient(180deg,#ff2a1e,#c40000);border:none;border-radius:16px;padding:16px 48px;font-size:22px;font-weight:900;font-style:italic;letter-spacing:.5px;box-shadow:0 12px 30px rgba(225,6,0,.45)}
+  #menu .help{font-weight:700;opacity:.94;font-size:13px}
+  #menu .credit{font-size:11px;opacity:.82;max-width:760px}
+  #bigMsg{position:absolute;inset:0;z-index:9;display:none;align-items:center;justify-content:center;font-size:min(118px,15cqw);font-weight:900;font-style:italic;color:#fff;text-shadow:0 6px 24px rgba(0,0,0,.7);pointer-events:none}
+  #loading{position:absolute;inset:0;z-index:20;background:#0b1220;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+  #board{top:104px;left:12px;padding:7px 10px;font-size:11px;font-weight:700;min-width:148px}
+  #board .row2{display:flex;gap:7px;align-items:center;padding:1.5px 0;font-variant-numeric:tabular-nums}
+  #board .p{width:24px;font-weight:900;font-style:italic}
+  #board .code{width:38px;letter-spacing:.5px}
+  #board .gap{margin-left:auto;opacity:.85}
+  #board .me{color:#ff5a4e}
+  #board .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  #assists{margin-top:6px;display:flex;gap:5px;justify-content:flex-end}
+  #assists span{padding:2.5px 7px;border-radius:5px;font-size:9.5px;font-weight:900;letter-spacing:.8px;
+    background:rgba(10,14,20,.62);border:1px solid rgba(255,255,255,.22);color:rgba(255,255,255,.72)}
+  #assists span.on{background:rgba(48,209,88,.85);color:#04150a;border-color:transparent}
+  #prompt{top:12px;left:50%;transform:translateX(-50%);padding:5px 16px;font-size:12px;font-weight:900;
+    letter-spacing:2.5px;font-style:italic;white-space:nowrap}
+  .grip{display:flex;align-items:center;gap:5px;margin-top:3px}
+  .grip b{font-size:8.5px;width:9px;color:rgba(255,255,255,.85)}
+  .grip .bar{flex:1;margin-top:0}
+  #gripF i{background:linear-gradient(90deg,#38bdf8,#818cf8)}
+  #gripR i{background:linear-gradient(90deg,#facc15,#fb923c)}
+  #vignette{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:.35;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,10,.55) 100%)}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
 </head>
 <body>
+<div id="stage">
 <div id="game"></div><div id="vignette"></div>
 <div id="loading">Loading trek + motor HD…</div>
 
-<div class="hud" id="panelTL">
+<div class="hud glass" id="panelTL">
   <div><div id="posBig">P6</div><div class="mode">RACE • 3 LAP</div></div>
   <div>
     <div class="title">APEX LEAN</div>
     <div class="lap" id="lapTxt">LAP 1/3 • JEREZ</div>
     <div class="best" id="bestTxt">Best --:--.---</div>
   </div>
-  <canvas id="minimap" width="172" height="144" style="width:62px;height:52px"></canvas>
+  <canvas id="minimap" width="252" height="204" style="width:84px;height:68px"></canvas>
 </div>
+<div class="hud glass" id="board"></div>
+<div class="hud glass" id="prompt">FREE TRACK</div>
 <div class="hud" id="panelTR">
   <div><span class="badge" id="slide">REAR SLIDE!</span> <span class="badge" id="invalid">INVALID LAP</span></div>
-  <div id="lapTime">0:00.000</div>
+  <div id="lapTime" class="glass">0:00.000</div>
+  <div id="assists"><span id="aTCS">TCS</span><span id="aAW">AW</span><span id="aEBS">EBS</span><span id="aPWR">PWR</span></div>
 </div>
 <div class="hud" id="dialWrap">
-  <canvas id="dial" width="224" height="224"></canvas>
-  <div id="gearTxt"><div class="g" id="gearNum">1</div><div class="s" id="speedNum">0 km/h</div></div>
-</div>
-<div class="hud" id="bars">
-  <div class="bar" id="gasBar"><i></i></div>
-  <div class="bar" id="remBar"><i></i></div>
+  <canvas id="dial" width="372" height="372"></canvas>
+  <div id="gearTxt"><div class="g" id="gearNum">1</div><div class="s"><span id="speedNum">0</span> <small>KM/H</small></div></div>
+  <div id="bars">
+    <div class="grip"><b>F</b><div class="bar" id="gripF"><i></i></div></div>
+    <div class="grip"><b>R</b><div class="bar" id="gripR"><i></i></div></div>
+    <div class="bar" id="gasBar"><i></i></div>
+    <div class="bar" id="remBar"><i></i></div>
+  </div>
 </div>
 
 <div class="controls" id="ctlL">
@@ -91,13 +133,14 @@
 
 <div id="bigMsg"></div>
 <div id="menu" style="display:none">
-  <h1>APEX LEAN</h1>
+  <h1>APEX <span>LEAN</span></h1>
   <div class="sub">RACE 3 LAP • JEREZ • 5 RIVAL</div>
   <button id="startBtn">TAP TO RACE</button>
   <div class="help">‹ › miring/belok &nbsp;•&nbsp; REM rem &nbsp;•&nbsp; GAS gas &nbsp;•&nbsp; G−/G+ gear</div>
   <div class="credit">Bike: "DUCATI_MotoGP" by salvav2 (CC Attribution) • Track: "MotoGp Jerez Track" by antoniopepe (CC Attribution) • Rider + props: original, dibuat di Blender. Bukan aset/logo MotoGP asli.</div>
 </div>
 
+</div>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/GLTFLoader.js';
@@ -105,12 +148,20 @@ import { GLTFLoader } from './lib/GLTFLoader.js';
 const params = new URLSearchParams(location.search);
 const AUTO = params.has('auto');           // test mode: auto-throttle for screenshots
 const TEST_LEAN = parseFloat(params.get('lean') || '0');
+const TEST_STEER = params.has('steer') ? parseFloat(params.get('steer')) : null; // -1 left, +1 right
+// Stage is ALWAYS landscape: on portrait phones CSS rotates #stage 90deg,
+// so the render size swaps innerWidth/innerHeight there.
+function stageSize() {
+  return innerHeight > innerWidth
+    ? { w: innerHeight, h: innerWidth }
+    : { w: innerWidth, h: innerHeight };
+}
 const FREEZE = params.has('freeze'); window.__frames = 0;
 
 // ---------- renderer: classic WebGLRenderer (WebGL2), quality-first ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(params.has('shot') ? 1 : Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
+renderer.setSize(stageSize().w, stageSize().h, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -121,12 +172,12 @@ document.getElementById('game').appendChild(renderer.domElement);
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xa8c6e8, 260, 1250);
+scene.fog = new THREE.Fog(0xb4cbe4, 280, 1350);
 // gradient sky dome
 {
   const skyGeo = new THREE.SphereGeometry(2200, 24, 14);
   const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top:{value:new THREE.Color(0x2f6fd0)}, mid:{value:new THREE.Color(0x7fb2e8)}, bot:{value:new THREE.Color(0xdcecf8)} },
+    uniforms: { top:{value:new THREE.Color(0x3568b4)}, mid:{value:new THREE.Color(0x86b0dc)}, bot:{value:new THREE.Color(0xe2edf6)} },
     vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP;
       void main(){ float h = normalize(vP).y;
@@ -144,7 +195,7 @@ scene.fog = new THREE.Fog(0xa8c6e8, 260, 1250);
   envTex.mapping = THREE.EquirectangularReflectionMapping; envTex.colorSpace = THREE.SRGBColorSpace;
   scene.environment = envTex;
 }
-const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 3000);
+const camera = new THREE.PerspectiveCamera(55, stageSize().w / stageSize().h, 0.1, 3000);
 
 scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a6b3a, 1.15));
 const sun = new THREE.DirectionalLight(0xfff3dd, 2.6);
@@ -159,10 +210,14 @@ scene.add(sun); scene.add(sun.target);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { simAcc = 0; last = performance.now(); }
 });
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
+function onResize() {
+  const { w, h } = stageSize();
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+}
+addEventListener('resize', onResize);
+addEventListener('orientationchange', () => setTimeout(onResize, 60));
+window.visualViewport?.addEventListener('resize', onResize);
 
 // ---------- track spline (centerline from licensed track model) ----------
 const cl = await (await fetch('./centerline.json')).json();
@@ -194,7 +249,7 @@ function prep(root, shadow = true) {
     if (o.isMesh) {
       o.castShadow = shadow; o.receiveShadow = true;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      mats.forEach(m => { if (m.map) { m.map.anisotropy = maxAniso; m.map.colorSpace = THREE.SRGBColorSpace; } });
+      mats.forEach(m => { if (m.map) { m.map.anisotropy = maxAniso; m.map.colorSpace = THREE.SRGBColorSpace; } if ('envMapIntensity' in m) m.envMapIntensity = 0.85; });
     }
   });
   return root;
@@ -216,9 +271,9 @@ function canvasTex(w, h, draw, repeatX = 1, repeatY = 1) {
 let seed = 1234567; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 
 const grassTex = canvasTex(512, 512, (x, w, h) => {
-  x.fillStyle = '#4e7a38'; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#55763c'; x.fillRect(0, 0, w, h);
   for (let i = 0; i < 900; i++) {
-    x.fillStyle = ['#5c8a42', '#446e30', '#6b9a4c', '#7a9a52'][i % 4];
+    x.fillStyle = ['#5f8143', '#4a6e34', '#6c8f4c', '#7d9557'][i % 4];
     x.globalAlpha = 0.25 + rnd() * 0.4;
     x.beginPath(); x.ellipse(rnd() * w, rnd() * h, 8 + rnd() * 42, 5 + rnd() * 20, rnd() * 3, 0, 7); x.fill();
   }
@@ -254,11 +309,16 @@ function ribbon(width, latCentre, yOff, material, colorFn = null, stepM = 4) {
   scene.add(m); return m;
 }
 const asphaltTex = canvasTex(512, 512, (x, w, h) => {
-  x.fillStyle = '#33353a'; x.fillRect(0, 0, w, h);
-  for (let i = 0; i < 42000; i++) {
-    const g = 44 + rnd() * 26;
-    x.fillStyle = `rgb(${g},${g + 2},${g + 6})`;
-    x.fillRect(rnd() * w, rnd() * h, 2, 2);
+  x.fillStyle = '#33353b'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) {           // broad tonal patches, not speckle
+    const g = 50 + rnd() * 14;
+    x.fillStyle = `rgba(${g},${g + 2},${g + 6},0.20)`;
+    x.beginPath(); x.ellipse(rnd() * w, rnd() * h, 24 + rnd() * 70, 14 + rnd() * 40, rnd() * 3, 0, 7); x.fill();
+  }
+  for (let i = 0; i < 26000; i++) {         // fine aggregate, low contrast
+    const g = 46 + rnd() * 22;
+    x.fillStyle = `rgba(${g},${g + 2},${g + 6},0.55)`;
+    x.fillRect(rnd() * w, rnd() * h, 1.6, 1.6);
   }
   // polished tyre lines
   [0.30, 0.70].forEach(u => {
@@ -373,7 +433,7 @@ function matAt(d, lat, y, ry, sx = 1, sy = 1, sz = 1) {
   for (let d = 20; d < LAP_LEN; d += 11) {
     const cur = curvature(d + 35);
     if (Math.abs(cur) < 0.005) continue;
-    const side = cur < 0 ? 1 : -1;
+    const side = cur > 0 ? 1 : -1;  // outside of the bend
     [10.1, 11.0].forEach((lat, row) => {
       for (let k = 0; k < 3; k++) {
         const { pos, heading } = worldPos(d + row * 1.1, side * lat);
@@ -388,7 +448,7 @@ function matAt(d, lat, y, ry, sx = 1, sy = 1, sz = 1) {
 }
 { // trees: pines + broadleaf, instanced, varied, set back from the fence
   const trunkM = [], pineM = [], leafM = [], leafC = [], trunkC = [];
-  const greens = [0x2c5c2a, 0x356b30, 0x244f28, 0x3f7a36, 0x2a6638].map(c => new THREE.Color(c));
+  const greens = [0x35582e, 0x3e6634, 0x2c4f2c, 0x4a7238, 0x385f36, 0x55763c].map(c => new THREE.Color(c));
   for (let i = 0; i < 620; i++) {
     const d = rnd() * LAP_LEN, side = rnd() > .5 ? 1 : -1;
     const lat = side * (26 + Math.pow(rnd(), 1.6) * 95);
@@ -444,10 +504,17 @@ function matAt(d, lat, y, ry, sx = 1, sy = 1, sz = 1) {
   }
   const cloudTex = canvasTex(256, 128, (x, w, h) => {
     x.clearRect(0, 0, w, h);
-    for (let i = 0; i < 46; i++) {
-      const cx = 30 + rnd() * (w - 60), cy = 44 + rnd() * 44, r = 14 + rnd() * 30;
+    for (let i = 0; i < 70; i++) {          // shaded base first, bright tops after
+      const cx = 26 + rnd() * (w - 52), cy = 52 + rnd() * 40, r = 13 + rnd() * 30;
       const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-      g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      g.addColorStop(0, 'rgba(196,208,224,0.34)'); g.addColorStop(1, 'rgba(196,208,224,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+    }
+    for (let i = 0; i < 64; i++) {
+      const cx = 26 + rnd() * (w - 52), cy = 36 + rnd() * 42, r = 11 + rnd() * 26;
+      const g = x.createRadialGradient(cx, cy - r * 0.25, 0, cx, cy, r);
+      g.addColorStop(0, 'rgba(255,255,255,0.62)'); g.addColorStop(0.65, 'rgba(250,252,255,0.30)');
+      g.addColorStop(1, 'rgba(250,252,255,0)');
       x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
     }
   });
@@ -586,10 +653,11 @@ function makeBike(riderTint, helmetTint) {
            rearWheel: bike.getObjectByName('rear_wheel') };
 }
 const player = makeBike(null);
+const RIVAL_CODES = ['BLU','YEL','GRN','PUR','TEA'];
 const RIVAL_TINTS = [[0x1450c8,0xffffff],[0xf0b400,0x101418],[0x0a8a4a,0xffd60a],[0x7a1fa2,0xffffff],[0x0e7c86,0xe10600]];
 const rivals = RIVAL_TINTS.map((t, i) => ({
   ...makeBike(t[0], t[1]), dist: 14 + i * 9, lat: (i % 2 ? 2.4 : -2.4), speed: 0,
-  skill: 0.90 + i * 0.022, wheel: 0
+  skill: 0.90 + i * 0.022, wheel: 0, code: RIVAL_CODES[i], tint: t[0]
 }));
 
 // ---------- state + custom motorcycle physics (ported from native build) ----------
@@ -664,10 +732,10 @@ function physics(dt) {
   S.slideTimer = S.slide > 0.82 ? S.slideTimer + dt : Math.max(0, S.slideTimer - dt * 2);
 
   const v = S.speed / 3.6;
-  // lateral offset in metres; lean drives lateral accel, track curvature
-  // ahead adds the centripetal demand the lean must match (same sign
-  // convention the auto-rider was tuned with, now unit-consistent)
-  const latAccel = 5.1 * (Math.tan(S.lean) + curvature(S.dist + 30) * v * v / 9.81);
+  // lateral offset in metres, + = screen right. Lean right (+) accelerates
+  // right; curvature>0 means the track bends LEFT, so its centripetal demand
+  // pulls lat negative and must be matched by leaning left.
+  const latAccel = 5.1 * (Math.tan(S.lean) - curvature(S.dist + 30) * v * v / 9.81);
   S.latVel += (latAccel - S.latVel * 2.2) * dt;
   S.lat = Math.min(Math.max(S.lat + S.latVel * dt, -9.6), 9.6);
   S.offTrack = Math.abs(S.lat) > 6.2;   // asphalt half-width ~6.35 m
@@ -695,33 +763,41 @@ function rivalStep(r, dt) {
   const target = Math.min(288, cornerV) * r.skill;
   r.speed += Math.min(Math.max(target - r.speed, -95 * dt), 26 * dt);
   r.dist += r.speed / 3.6 * dt;
-  const lineLat = Math.min(Math.max(curvature(r.dist + 40) * 260, -3.4), 3.4);
+  const lineLat = Math.min(Math.max(-curvature(r.dist + 40) * 260, -3.4), 3.4);
   r.lat += (lineLat - r.lat) * Math.min(1, dt * 1.4);
 }
 
-function placeBike(b, dist, lat, lean, dt, speedKmh, pitch = 0, slideYaw = 0, steerVis = 0) {
+function placeBike(b, dist, lat, lean, dt, speedKmh, pitch = 0, slideYaw = 0, steerVis = 0, drive = 0) {
   const { pos, heading } = worldPos(dist, lat);
   b.root.position.copy(pos);
   b.root.rotation.y = heading + slideYaw;
-  b.leanG.rotation.z = -lean * 0.98;
+  b.leanG.rotation.z = lean * 0.98;   // lean>0 (right) rolls top toward screen-right
   b.leanG.rotation.x = pitch;
   // rider hang-off: upper body rolls/shifts to the inside, inside knee drops,
   // head stays nearer level than the bike (counter-roll on the upper pivot)
   const tuck = Math.min(speedKmh / 300, 1);
+  const leanAbs = Math.min(Math.abs(lean), 1.05);
+  // exit-corner: throttle on while still leaned -> rider climbs back onto
+  // the bike (hang-off fades) before the bike itself stands up
+  const exit = drive * Math.max(0, 1 - leanAbs * 1.15);
+  b.exitS = (b.exitS || 0) + (exit - (b.exitS || 0)) * Math.min(1, dt * 3.5);
+  const hang = lean * (1 - 0.5 * b.exitS);          // hang-off amount
   if (b.upper) {
-    b.upper.rotation.z = lean * 0.42;
-    b.upper.position.x = lean * 0.16;
-    b.upper.position.z = tuck * 0.05;              // slide forward at speed
-    b.upper.rotation.y = -lean * 0.18;
-    b.upper.rotation.x = pitch * 1.6 - tuck * 0.06; // brake dive / aero tuck
+    b.upper.rotation.z = -hang * 0.46;  // counter-roll: head stays nearer level
+    b.upper.position.x = -hang * 0.21;  // hang off to the inside (local +X = screen-left)
+    b.upper.position.y = b.exitS * 0.045;           // rise up on exit
+    b.upper.position.z = tuck * 0.05 + b.exitS * 0.03;
+    b.upper.rotation.y = -lean * 0.34;              // head turned toward the apex
+    b.upper.rotation.x = pitch * 1.6 - tuck * 0.06 - b.exitS * 0.05;
   }
-  if (b.legL) { b.legL.rotation.z = lean > 0 ? lean * 0.10 : lean * 0.38;
-                b.legL.rotation.y = lean < 0 ? -lean * 0.30 : 0; }  // inside knee out
-  if (b.legR) { b.legR.rotation.z = lean > 0 ? lean * 0.38 : lean * 0.10;
-                b.legR.rotation.y = lean > 0 ? -lean * 0.30 : 0; }
+  const knee = 0.10 + 0.34 * Math.min(leanAbs * 1.25, 1) * (1 - 0.55 * b.exitS);
+  if (b.legL) { b.legL.rotation.z = lean > 0 ? -lean * 0.08 : -lean * knee;
+                b.legL.rotation.y = lean < 0 ? -lean * 0.34 : 0; }  // inside knee down/out
+  if (b.legR) { b.legR.rotation.z = lean > 0 ? -lean * knee : -lean * 0.08;
+                b.legR.rotation.y = lean > 0 ? -lean * 0.34 : 0; }
   if (b.blob) b.blob.material.opacity = 1 - Math.min(Math.abs(lean), 1) * 0.35;
   b.wheelAngle = (b.wheelAngle || 0) - (speedKmh / 3.6) * dt / 0.34;
-  if (b.frontWheel) { b.frontWheel.rotation.x = b.wheelAngle; b.frontWheel.rotation.y = steerVis * 0.16; }
+  if (b.frontWheel) { b.frontWheel.rotation.x = b.wheelAngle; b.frontWheel.rotation.y = -steerVis * 0.16; }  // steer right = fork yaws screen-right
   if (b.rearWheel) b.rearWheel.rotation.x = b.wheelAngle;
   return { pos, heading };
 }
@@ -755,10 +831,10 @@ function update(dt) {
     audio.windGain.gain.value = S.state === 'menu' ? 0 : Math.pow(S.speed / 300, 2) * 0.05;
   }
   const leanShow = S.crashed ? 1.35 : S.lean;
-  const { pos, heading } = placeBike(player, S.dist, S.lat, leanShow, dt, S.speed, S.pitch, S.slide * Math.sign(S.lean || 1) * 0.22, S.steer);
+  const { pos, heading } = placeBike(player, S.dist, S.lat, leanShow, dt, S.speed, S.pitch, -S.slide * Math.sign(S.lean || 1) * 0.22, S.steer, S.throttleIn);
   rivals.forEach(r => {
     const rl = Math.min(Math.max(Math.atan((r.speed / 3.6) ** 2 * curvature(r.dist + 10) / 9.81), -0.95), 0.95);
-    placeBike(r, r.dist, r.lat, -rl, dt, r.speed);
+    placeBike(r, r.dist, r.lat, -rl, dt, r.speed, 0, 0, 0, 0.7);
   });
   // chase camera behind the BIKE, following bike heading (never map/centerline)
   let dh = heading - S.camHeading;
@@ -766,11 +842,17 @@ function update(dt) {
   while (dh < -Math.PI) dh += 2 * Math.PI;
   S.camHeading += dh * Math.min(1, dt * 6);
   const fx = Math.sin(S.camHeading), fz = Math.cos(S.camHeading);
-  const camDist = 4.35;
-  camera.position.set(pos.x - fx * camDist, pos.y + 1.62, pos.z - fz * camDist);
-  camera.lookAt(pos.x + fx * 10, pos.y + 0.78, pos.z + fz * 10);
-  camera.rotation.z -= S.lean * 0.08;                    // slight camera roll with lean
-  const targetFov = 55 + Math.min(S.speed / 300, 1) * 7;
+  const rx = -fz, rz = fx;   // screen-right vector
+  const camDist = 4.05 - Math.min(S.speed / 300, 1) * 0.2;
+  const outOff = -S.lean * 0.85;   // drift to outside of bend: apex stays visible
+  const shake = Math.max(0, S.speed - 235) / 65 * 0.012;
+  const shY = Math.sin(performance.now() / 47) * shake, shX = Math.cos(performance.now() / 39) * shake;
+  camera.position.set(pos.x - fx * camDist + rx * (outOff + shX),
+                      pos.y + 1.40 + shY,
+                      pos.z - fz * camDist + rz * (outOff + shX));
+  camera.lookAt(pos.x + fx * 11 + rx * S.lean * 1.6, pos.y + 0.72, pos.z + fz * 11 + rz * S.lean * 1.6);
+  camera.rotation.z -= S.lean * 0.16;                    // partial roll with the bike
+  const targetFov = 54 + Math.min(S.speed / 300, 1) * 11;
   if (Math.abs(camera.fov - targetFov) > 0.05) {
     camera.fov = targetFov; camera.updateProjectionMatrix();
   }
@@ -809,35 +891,111 @@ function updateHUD(dt = 0) {
   $('invalid').style.display = S.offTrack && !S.crashed ? 'inline-block' : 'none';
   $('slide').style.display = S.sliding && !S.crashed ? 'inline-block' : 'none';
   setText('gearNum', String(S.gear));
-  setText('speedNum', Math.round(S.speed) + ' km/h');
+  setText('speedNum', String(Math.round(S.speed)));
   document.querySelector('#gasBar i').style.width = (S.throttleIn * 100) + '%';
   document.querySelector('#remBar i').style.width = (S.brakeIn * 100) + '%';
+  // grip bars + assists + prompt (cheap, every frame)
+  const cornerLoad = Math.min(1, Math.abs(S.lean) * (0.35 + S.speed / 230));
+  document.querySelector('#gripF i').style.width = (Math.min(1, cornerLoad * 0.85 + S.brakeIn * 0.55) * 100) + '%';
+  document.querySelector('#gripR i').style.width = (Math.min(1, cornerLoad * 0.9 + S.throttleIn * 0.45 + S.slide * 0.4) * 100) + '%';
+  $('aTCS').className = S.slide > 0.25 ? 'on' : '';
+  $('aAW').className = S.throttleIn > 0.6 && S.speed < 150 && S.gear <= 2 ? 'on' : '';
+  $('aEBS').className = S.brakeIn > 0.15 ? 'on' : '';
+  $('aPWR').className = S.throttleIn > 0.85 ? 'on' : '';
+  setText('prompt', S.crashed ? 'CRASH' : S.offTrack ? 'OFF TRACK'
+    : Math.abs(S.lean) > 0.35 ? `LEAN ${Math.round(Math.abs(S.lean) * 57.3)}°`
+    : S.speed > 260 ? 'TOP SPEED' : 'FREE TRACK');
   hudTimer += dt;
-  if (hudTimer < 1 / 15) return;   // dial + minimap at 15 Hz, not every frame
+  if (hudTimer < 1 / 20) return;   // dial + minimap at 20 Hz, not every frame
   hudTimer = 0;
-  // RPM dial
+  // ---- RPM dial: broadcast arc, green -> yellow -> red redline ----
   const d = $('dial').getContext('2d');
-  d.clearRect(0, 0, 224, 224);
-  d.beginPath(); d.arc(112, 112, 104, 0, 7); d.fillStyle = 'rgba(0,0,0,.68)'; d.fill();
-  d.beginPath(); d.arc(112, 112, 96, -Math.PI / 2, -Math.PI / 2 + S.rpm * Math.PI * 2);
-  d.strokeStyle = S.rpm > 0.88 ? '#ff453a' : '#30d158'; d.lineWidth = 12; d.lineCap = 'round'; d.stroke();
-  // minimap
-  const W = 172, H = 144, sc = Math.min(W / (maxX - minX), H / (maxZ - minZ)) * 0.92;
+  const C = 186, R = 158, A0 = Math.PI * 0.78, A1 = Math.PI * 2.22; // 260deg sweep
+  d.clearRect(0, 0, 372, 372);
+  d.beginPath(); d.arc(C, C, R + 16, 0, 7);
+  const bgG = d.createRadialGradient(C, C - 40, 30, C, C, R + 20);
+  bgG.addColorStop(0, 'rgba(24,30,42,.86)'); bgG.addColorStop(1, 'rgba(6,9,14,.78)');
+  d.fillStyle = bgG; d.fill();
+  d.lineWidth = 3; d.strokeStyle = 'rgba(255,255,255,.20)'; d.stroke();
+  const arc = (f0, f1, style, width) => {
+    d.beginPath(); d.arc(C, C, R, A0 + (A1 - A0) * f0, A0 + (A1 - A0) * f1);
+    d.strokeStyle = style; d.lineWidth = width; d.lineCap = 'butt'; d.stroke();
+  };
+  arc(0, 1, 'rgba(255,255,255,.13)', 26);                    // track
+  arc(0.86, 1, 'rgba(255,45,35,.55)', 26);                   // redline zone
+  const rpmF = Math.min(Math.max((S.rpm - 0.12) / 0.88, 0), 1);
+  if (rpmF > 0.005) {
+    const grad = d.createConicGradient(A0, C, C);
+    grad.addColorStop(0, '#22c55e'); grad.addColorStop(0.42, '#a3e635');
+    grad.addColorStop(0.62, '#facc15'); grad.addColorStop(0.80, '#fb923c');
+    grad.addColorStop(0.92, '#ef4444'); grad.addColorStop(1, '#ef4444');
+    arc(0, rpmF, grad, 26);
+  }
+  for (let i = 0; i <= 14; i++) {                            // tick marks
+    const a = A0 + (A1 - A0) * i / 14, big = i % 2 === 0;
+    d.beginPath();
+    d.moveTo(C + Math.cos(a) * (R - 24), C + Math.sin(a) * (R - 24));
+    d.lineTo(C + Math.cos(a) * (R - (big ? 40 : 33)), C + Math.sin(a) * (R - (big ? 40 : 33)));
+    d.strokeStyle = i / 14 > 0.86 ? 'rgba(255,90,80,.95)' : 'rgba(255,255,255,.65)';
+    d.lineWidth = big ? 5 : 3; d.stroke();
+  }
+  if (S.rpm > 0.9) {                                         // shift flash ring
+    d.beginPath(); d.arc(C, C, R + 16, 0, 7);
+    d.strokeStyle = `rgba(255,45,35,${0.55 + 0.45 * Math.sin(performance.now() / 60)})`;
+    d.lineWidth = 7; d.stroke();
+  }
+  // ---- leaderboard mini: position, rider code, gap to leader ----
+  {
+    const rows = [{ code: 'YOU', dist: S.dist, me: true, tint: 0xff2a1e },
+                  ...rivals.map(r => ({ code: r.code, dist: r.dist, me: false, tint: r.tint }))]
+      .sort((a, b) => b.dist - a.dist);
+    const lead = rows[0].dist, spd = Math.max(S.speed, 60) / 3.6;
+    $('board').innerHTML = rows.map((r, i) =>
+      `<div class="row2${r.me ? ' me' : ''}"><span class="p">P${i + 1}</span>` +
+      `<span class="dot" style="background:#${r.tint.toString(16).padStart(6, '0')}"></span>` +
+      `<span class="code">${r.code}</span><span class="gap">${i === 0 ? '—' : '+' + ((lead - r.dist) / spd).toFixed(1)}</span></div>`).join('');
+  }
+  // ---- minimap: thick outlined track, start line, heading arrow ----
+  const W = 252, H = 204, sc = Math.min(W / (maxX - minX), H / (maxZ - minZ)) * 0.88;
   const ox = (W - (maxX - minX) * sc) / 2, oy = (H - (maxZ - minZ) * sc) / 2;
   const map = p => [ox + (p.x - minX) * sc, oy + (p.z - minZ) * sc];
   mm.clearRect(0, 0, W, H);
-  mm.beginPath();
-  PTS.forEach((p, i) => { if (i % 3) return; const [x, y] = map(p); i === 0 ? mm.moveTo(x, y) : mm.lineTo(x, y); });
-  mm.closePath();
-  mm.strokeStyle = 'rgba(0,0,0,.9)'; mm.lineWidth = 9; mm.stroke();
-  mm.strokeStyle = '#fff'; mm.lineWidth = 4.5; mm.stroke();
+  const trace = () => {
+    mm.beginPath();
+    PTS.forEach((p, i) => { if (i % 2) return; const [x, y] = map(p); i === 0 ? mm.moveTo(x, y) : mm.lineTo(x, y); });
+    mm.closePath();
+  };
+  mm.lineJoin = mm.lineCap = 'round';
+  trace(); mm.strokeStyle = 'rgba(0,0,0,.92)'; mm.lineWidth = 17; mm.stroke();
+  trace(); mm.strokeStyle = '#f4f6f8'; mm.lineWidth = 11; mm.stroke();
+  trace(); mm.strokeStyle = '#3a414c'; mm.lineWidth = 6.5; mm.stroke();
+  // start/finish chequer bar across the track at dist 0
+  {
+    const a = map(worldPos(0, -7).pos), b = map(worldPos(0, 7).pos);
+    mm.beginPath(); mm.moveTo(a[0], a[1]); mm.lineTo(b[0], b[1]);
+    mm.strokeStyle = '#fff'; mm.lineWidth = 7; mm.stroke();
+    mm.setLineDash([5, 5]);
+    mm.beginPath(); mm.moveTo(a[0], a[1]); mm.lineTo(b[0], b[1]);
+    mm.strokeStyle = '#111'; mm.lineWidth = 7; mm.stroke(); mm.setLineDash([]);
+  }
   rivals.forEach(r => {
     const [x, y] = map(sample(r.dist).pos);
-    mm.beginPath(); mm.arc(x, y, 5, 0, 7); mm.fillStyle = '#ffd60a'; mm.fill();
+    mm.beginPath(); mm.arc(x, y, 6, 0, 7); mm.fillStyle = '#ffd60a'; mm.fill();
+    mm.strokeStyle = 'rgba(0,0,0,.8)'; mm.lineWidth = 2.5; mm.stroke();
   });
-  const [hx, hy] = map(sample(S.dist).pos);
-  mm.beginPath(); mm.arc(hx, hy, 8, 0, 7); mm.fillStyle = '#e10600'; mm.fill();
-  mm.strokeStyle = '#fff'; mm.lineWidth = 2.5; mm.stroke();
+  { // player: red heading arrow (map x->x, z->y, heading fwd=(sin h, cos h))
+    const { pos, heading } = sample(S.dist);
+    const [x, y] = map(pos), fx = Math.sin(heading), fy = Math.cos(heading);
+    const px = -fy, py = fx;
+    mm.beginPath();
+    mm.moveTo(x + fx * 17, y + fy * 17);
+    mm.lineTo(x - fx * 11 + px * 10, y - fy * 11 + py * 10);
+    mm.lineTo(x - fx * 5, y - fy * 5);
+    mm.lineTo(x - fx * 11 - px * 10, y - fy * 11 - py * 10);
+    mm.closePath();
+    mm.fillStyle = '#ff2a1e'; mm.fill();
+    mm.strokeStyle = '#fff'; mm.lineWidth = 3.5; mm.lineJoin = 'round'; mm.stroke();
+  }
 }
 function bigMsg(t, color = '#fff') {
   const el = $('bigMsg');
@@ -851,6 +1009,13 @@ function showMenu(finished = false) {
   $('startBtn').textContent = finished ? 'RACE LAGI' : 'TAP TO RACE';
 }
 $('startBtn').addEventListener('click', () => {
+  // best-effort fullscreen + landscape lock; iOS Safari usually refuses,
+  // the CSS-rotated stage already guarantees landscape either way
+  try {
+    const el = document.documentElement;
+    const p = el.requestFullscreen?.({ navigationUI: 'hide' }) || el.webkitRequestFullscreen?.();
+    Promise.resolve(p).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  } catch (_) {}
   $('menu').style.display = 'none';
   reset(); startAudio();
   S.state = 'countdown'; S.cdTimer = 3.4; S.countdown = 3;
@@ -926,7 +1091,8 @@ function frame(now) {
     autoT += dt;
     S.throttle = true;
     if (S.rpm > 0.93 && S.gear < 6) S.gear++;
-    if (!TEST_LEAN) {  // simple auto-rider: lean into curvature ahead
+    if (TEST_STEER !== null) { S.steer = TEST_STEER; S.throttle = true; S.brake = false; }
+    else if (!TEST_LEAN) {  // simple auto-rider: lean into curvature ahead
       const cur = curvature(S.dist + 45);
       const need = Math.atan((S.speed / 3.6) ** 2 * cur / 9.81);
       S.steer = Math.min(Math.max(-need * 1.6, -1), 1);
